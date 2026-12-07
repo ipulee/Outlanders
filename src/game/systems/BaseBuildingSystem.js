@@ -316,7 +316,15 @@ export class BaseBuildingSystem {
     }
 
     str.state = str.state || { isOpen: false };
-    str.state.isOpen = !str.state.isOpen;
+    const nextIsOpen = !str.state.isOpen;
+    if (!nextIsOpen) {
+      const p = this.state.player;
+      if (Math.abs(p.x - str.x) < 34 && Math.abs(p.y - str.y) < 34) {
+        this.eventBus?.emit('BUILD_REJECTED', { reason: 'BLOCKED_BY_PLAYER', structureId });
+        return { ok: false, reason: 'BLOCKED_BY_PLAYER' };
+      }
+    }
+    str.state.isOpen = nextIsOpen;
     this._registerStructureInGrid(str);
 
     this.state.dirtyStores.baseStructures = true;

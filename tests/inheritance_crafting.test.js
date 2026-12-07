@@ -154,8 +154,35 @@ test('CraftingSystem executes end-to-end 2-stage craft, station check, and attri
   assert.equal(blocked.ok, false);
   assert.equal(blocked.reason, 'STATION_REQUIRED');
 
-  // Inside base succeeds twice and stacks identical smelted ingots into 1 slot
+  // Inside base WITHOUT built furnace/workbench structures should still block station craft
   state.player.zoneId = 'homestead_base';
+  assert.equal(craft.canCraftAtStation('furnace'), false);
+  assert.equal(craft.canCraftAtStation('workbench'), false);
+  assert.equal(craft.craft('smelt_copper_ingot').reason, 'STATION_REQUIRED');
+
+  // Register built furnace and workbench in base.structures
+  state.base.structures.set('str_furnace_1', {
+    structureId: 'str_furnace_1',
+    buildingId: 'bld_campfire_station',
+  });
+  state.base.structures.set('str_workbench_1', {
+    structureId: 'str_workbench_1',
+    buildingId: 'bld_workbench_station',
+  });
+
+  // Manual preview (autoFill = false) must not double-allocate same stack across 2 slots
+  const singleWood = inv.getBagItems().find((it) => it.templateId === 'mat_softwood');
+  const dupPreview = craft.getRecipePreview(
+    'craft_wood_club',
+    {
+      head: [{ instanceId: singleWood.instanceId, qty: 2 }],
+      handle: [{ instanceId: singleWood.instanceId, qty: 2 }],
+    },
+    false
+  );
+  assert.equal(dupPreview.isReady, false);
+
+  // Inside base with stations built succeeds twice and stacks identical smelted ingots into 1 slot
   const smelt1 = craft.craft('smelt_copper_ingot');
   const smelt2 = craft.craft('smelt_copper_ingot');
   assert.equal(smelt1.ok, true);

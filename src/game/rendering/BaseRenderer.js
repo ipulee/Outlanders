@@ -85,4 +85,23 @@ export class BaseRenderer {
       }
     }
   }
+
+  cullToCamera(camera) {
+    if (this._activeSprites.size === 0) return;
+    const view = camera.worldView;
+    const pad = 128;
+    const left = view.x - pad;
+    const right = view.right + pad;
+    const top = view.y - pad;
+    const bottom = view.bottom + pad + 90;
+
+    for (const sprite of this._activeSprites.values()) {
+      const visible =
+        sprite.x >= left &&
+        sprite.x <= right &&
+        sprite.y >= top &&
+        sprite.y <= bottom;
+      sprite.setVisible(visible);
+    }
+  }
 }

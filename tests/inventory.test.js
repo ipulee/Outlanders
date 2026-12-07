@@ -71,5 +71,15 @@ test('InventorySystem enforces capacity overflow and applies Well-Fed Buff when 
   assert.equal(useRes.ok, true);
   assert.ok(state.player.hp > 70);
   assert.ok(state.player.wellFedUntilMs > now);
+  assert.equal(state.player.wellFedHpRegen, 2);
+  assert.equal(state.player.wellFedStaminaPct, 20);
   assert.equal(bagBerry.quantity, 1);
+
+  // Item stored inside chest cannot be consumed directly via useItem
+  const chestBerry = createMaterialInstance('mat_berry', { quantity: 1 });
+  chestBerry.containerId = 'chest_str_1';
+  state.inventory.items.push(chestBerry);
+  const chestUseRes = inv.useItem(chestBerry.instanceId, now);
+  assert.equal(chestUseRes.ok, false);
+  assert.equal(chestUseRes.reason, 'NOT_FOUND');
 });

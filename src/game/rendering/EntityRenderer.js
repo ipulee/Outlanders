@@ -16,6 +16,8 @@ export class EntityRenderer {
     this.slashFx.setVisible(false);
     this._slashTimerMs = 0;
     this._walkPhase = 0;
+    this._wasDodging = false;
+    this._lastRingTint = -1;
   }
 
   triggerActionVisual(payload) {
@@ -65,12 +67,16 @@ export class EntityRenderer {
       this._walkPhase = 0;
     }
 
-    if (playerState.state === 'DODGE') {
-      this.playerSprite.setAlpha(0.72);
-      this.playerSprite.setTint(0xfef08a);
-    } else {
-      this.playerSprite.setAlpha(1);
-      this.playerSprite.clearTint();
+    const isDodging = playerState.state === 'DODGE';
+    if (isDodging !== this._wasDodging) {
+      this._wasDodging = isDodging;
+      if (isDodging) {
+        this.playerSprite.setAlpha(0.72);
+        this.playerSprite.setTint(0xfef08a);
+      } else {
+        this.playerSprite.setAlpha(1);
+        this.playerSprite.clearTint();
+      }
     }
 
     this.shadow.setPosition(playerState.x, playerState.y + 1);
@@ -85,9 +91,12 @@ export class EntityRenderer {
         : playerState.nearbyStructure
         ? 0x34d399
         : 0xfbbf24;
-      this.targetRing.setTint(tint);
-      this.targetRing.setVisible(true);
-    } else {
+      if (this._lastRingTint !== tint) {
+        this._lastRingTint = tint;
+        this.targetRing.setTint(tint);
+      }
+      if (!this.targetRing.visible) this.targetRing.setVisible(true);
+    } else if (this.targetRing.visible) {
       this.targetRing.setVisible(false);
     }
 

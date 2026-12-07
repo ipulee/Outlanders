@@ -9,6 +9,8 @@ export function serializePlayerState(player) {
     stamina: Math.round(player.stamina),
     maxStamina: player.maxStamina,
     wellFedUntilMs: player.wellFedUntilMs || 0,
+    wellFedHpRegen: player.wellFedHpRegen || 2,
+    wellFedStaminaPct: player.wellFedStaminaPct || 20,
     level: player.level || 1,
     xp: player.xp || 0,
     xpToNext: player.xpToNext || 100,
@@ -29,6 +31,8 @@ export function hydratePlayerState(targetPlayer, record) {
   if (typeof record.stamina === 'number') targetPlayer.stamina = record.stamina;
   if (typeof record.maxStamina === 'number') targetPlayer.maxStamina = record.maxStamina;
   if (typeof record.wellFedUntilMs === 'number') targetPlayer.wellFedUntilMs = record.wellFedUntilMs;
+  if (typeof record.wellFedHpRegen === 'number') targetPlayer.wellFedHpRegen = record.wellFedHpRegen;
+  if (typeof record.wellFedStaminaPct === 'number') targetPlayer.wellFedStaminaPct = record.wellFedStaminaPct;
   if (typeof record.level === 'number') targetPlayer.level = Math.max(1, record.level);
   if (typeof record.xp === 'number') targetPlayer.xp = Math.max(0, record.xp);
   if (typeof record.xpToNext === 'number') targetPlayer.xpToNext = Math.max(50, record.xpToNext);

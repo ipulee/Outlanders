@@ -4,6 +4,7 @@ import {
   createMaterialInstance,
   generateInstanceId,
 } from '../core/AttributeUtils.js';
+import { getBuildingDef } from '../data/buildings.js';
 import { getItemTemplateById } from '../data/items.js';
 import { CRAFTING_STATIONS, getRecipeById } from '../data/recipes.js';
 import {
@@ -22,7 +23,18 @@ export class CraftingSystem {
     const station = CRAFTING_STATIONS[stationId];
     if (!station) return false;
     if (!station.requiresBase) return true;
-    return this.state.player.zoneId === 'homestead_base';
+    if (this.state.player.zoneId !== 'homestead_base') return false;
+    if (stationId === 'hand') return true;
+
+    const structures = this.state.base?.structures;
+    if (!structures || structures.size === 0) return false;
+    for (const str of structures.values()) {
+      const def = getBuildingDef(str.buildingId);
+      if (def?.stationType === stationId || str.stationType === stationId) {
+        return true;
+      }
+    }
+    return false;
   }
 
   getEligibleBagStacks(slotDef) {
@@ -118,15 +130,23 @@ export class CraftingSystem {
       assignments = this.autoAssignSlots(recipe, slotSelectionsBySlotId);
     } else {
       const bagItems = this.inventory.getBagItems();
+      const remainingQtyById = new Map();
+      for (let i = 0; i < bagItems.length; i += 1) {
+        remainingQtyById.set(bagItems[i].instanceId, bagItems[i].quantity);
+      }
+
       assignments = recipe.slots.map((slotDef) => {
         const list = slotSelectionsBySlotId?.[slotDef.slotId] || [];
         const selections = [];
         for (let i = 0; i < list.length; i += 1) {
           const entry = list[i];
           const item = bagItems.find((it) => it.instanceId === entry.instanceId);
-          if (item && isItemEligibleForSlot(item, slotDef) && entry.qty > 0) {
-            selections.push({ item, qty: Math.min(item.quantity, entry.qty) });
-          }
+          if (!item || !isItemEligibleForSlot(item, slotDef) || entry.qty <= 0) continue;
+          const avail = remainingQtyById.get(item.instanceId) || 0;
+          if (avail <= 0) continue;
+          const take = Math.min(avail, entry.qty);
+          selections.push({ item, qty: take });
+          remainingQtyById.set(item.instanceId, avail - take);
         }
         return { slotId: slotDef.slotId, selections };
       });
@@ -144,6 +164,15 @@ export class CraftingSystem {
   craft(recipeId, slotSelectionsBySlotId = null, options = {}) {
     const recipe = getRecipeById(recipeId);
     if (!recipe) return { ok: false, reason: 'UNKNOWN_RECIPE' };
+
+    if ((this.state.player.level || 1) < (recipe.unlockLevel || 1)) {
+      this.eventBus.emit('CRAFT_REJECTED', {
+        reason: 'LEVEL_TOO_LOW',
+        requiredLevel: recipe.unlockLevel || 1,
+        recipeId,
+      });
+      return { ok: false, reason: 'LEVEL_TOO_LOW' };
+    }
 
     if (!options.bypassStationCheck && !this.canCraftAtStation(recipe.station)) {
       this.eventBus.emit('CRAFT_REJECTED', {

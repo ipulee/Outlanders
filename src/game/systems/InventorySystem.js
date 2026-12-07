@@ -1,4 +1,8 @@
-import { createEquipmentInstance, createMaterialInstance } from '../core/AttributeUtils.js';
+import {
+  createEquipmentInstance,
+  createMaterialInstance,
+  generateInstanceId,
+} from '../core/AttributeUtils.js';
 
 export class InventorySystem {
   constructor(gameState, eventBus) {
@@ -65,7 +69,7 @@ export class InventorySystem {
         ...itemInstance,
         instanceId: addedQty === 0 && remaining === itemInstance.quantity
           ? itemInstance.instanceId
-          : `${itemInstance.instanceId}_${freeSlot}`,
+          : generateInstanceId('itm'),
         containerId: 'player_bag',
         slotIndex: freeSlot,
         quantity: chunkQty,
@@ -105,7 +109,9 @@ export class InventorySystem {
   }
 
   useItem(instanceId, nowMs = Date.now()) {
-    const item = this.state.inventory.items.find((it) => it.instanceId === instanceId);
+    const item = this.state.inventory.items.find(
+      (it) => it.instanceId === instanceId && it.containerId === 'player_bag'
+    );
     if (!item) return { ok: false, reason: 'NOT_FOUND' };
     if (item.itemType !== 'consumable' || !item.consumableStats) {
       return { ok: false, reason: 'NOT_CONSUMABLE' };
@@ -124,6 +130,8 @@ export class InventorySystem {
 
     p.hp = Math.min(p.maxHp, p.hp + healAmount);
     p.wellFedUntilMs = Math.max(p.wellFedUntilMs, nowMs) + durationSec * 1000;
+    p.wellFedHpRegen = item.consumableStats.hpRegenPer5Sec || 2;
+    p.wellFedStaminaPct = item.consumableStats.staminaRegenBonusPct || 20;
     this.state.uiFlags.hudDirty = true;
     this.state.dirtyStores.player = true;
 

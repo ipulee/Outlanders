@@ -81,7 +81,7 @@ export class EnemyRenderer {
         const shadow = this._shadowPool.acquire();
         shadow.setVisible(true);
 
-        view = { sprite, shadow, bar: null, telegraph: null, bobPhase: 0 };
+        view = { sprite, shadow, bar: null, telegraph: null, bobPhase: 0, lastTintState: 0, worldX: enemy.x, worldY: enemy.y };
         this._activeViews.set(enemy.id, view);
       }
 
@@ -97,16 +97,22 @@ export class EnemyRenderer {
       view.sprite.setFlipX(faceLeft);
       view.sprite.setPosition(enemy.x, enemy.y + bobY);
       view.sprite.setDepth(enemy.y);
+      view.worldX = enemy.x;
+      view.worldY = enemy.y;
 
       view.shadow.setPosition(enemy.x, enemy.y + 1);
       view.shadow.setDepth(enemy.y - 1);
 
-      if (enemy.hitFlashMs > 0) {
-        view.sprite.setTint(0xfca5a5);
-      } else if (enemy.bleedTicksLeft > 0) {
-        view.sprite.setTint(0xfef08a);
-      } else {
-        view.sprite.clearTint();
+      const nextTintState = enemy.hitFlashMs > 0 ? 1 : enemy.bleedTicksLeft > 0 ? 2 : 0;
+      if (view.lastTintState !== nextTintState) {
+        view.lastTintState = nextTintState;
+        if (nextTintState === 1) {
+          view.sprite.setTint(0xfca5a5);
+        } else if (nextTintState === 2) {
+          view.sprite.setTint(0xfef08a);
+        } else {
+          view.sprite.clearTint();
+        }
       }
 
       // Show HP bar only when damaged
@@ -144,6 +150,32 @@ export class EnemyRenderer {
       } else if (view.telegraph) {
         this._telegraphPool.release(view.telegraph);
         view.telegraph = null;
+      }
+    }
+  }
+
+  cullToCamera(camera) {
+    const viewRect = camera.worldView;
+    const pad = 128;
+    const left = viewRect.x - pad;
+    const right = viewRect.right + pad;
+    const top = viewRect.y - pad;
+    const bottom = viewRect.bottom + pad;
+
+    for (const view of this._activeViews.values()) {
+      const inView =
+        view.worldX >= left &&
+        view.worldX <= right &&
+        view.worldY >= top &&
+        view.worldY <= bottom;
+      view.sprite.setVisible(inView);
+      view.shadow.setVisible(inView);
+      if (view.bar) {
+        view.bar.bg.setVisible(inView);
+        view.bar.fill.setVisible(inView);
+      }
+      if (view.telegraph) {
+        view.telegraph.setVisible(inView);
       }
     }
   }

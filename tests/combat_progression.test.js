@@ -86,19 +86,53 @@ test('CombatSystem executes melee arc hit, serrated bleed ticks, loot drops, and
   assert.equal(res1.hits.length, 1);
   assert.equal(res1.hits[0].enemyId, 'test_wolf_front');
   assert.ok(wolfFront.bleedTicksLeft > 0);
+  assert.equal(state.player.actionCooldownMs, Math.round(650 / 1.15));
   // Wolf behind at 70px distance must NOT be hit by east-facing arc
   assert.equal(wolfBehind.hp, wolfBehind.maxHp);
+
+  // Immediate follow-up attack must be blocked by actionCooldownMs
+  const cooldownReject = combat.performPlayerAttack(now + 10);
+  assert.equal(cooldownReject.ok, false);
+  assert.equal(cooldownReject.reason, 'COOLDOWN');
+
+  // Attacking while in DODGE state must also be blocked
+  state.player.actionCooldownMs = 0;
+  state.player.state = 'DODGE';
+  const dodgeReject = combat.performPlayerAttack(now + 100);
+  assert.equal(dodgeReject.ok, false);
+  assert.equal(dodgeReject.reason, 'COOLDOWN');
+  state.player.state = 'IDLE';
 
   // Tick bleed damage over 1 second
   const hpAfterHit = wolfFront.hp;
   ai.update(1.05, now + 1050);
   assert.ok(wolfFront.hp < hpAfterHit, 'Bleed DoT should reduce enemy HP over time');
 
-  // Finish wolf and verify XP + loot drop
+  // Finish wolf after cooldown expires (at now + 2000) and verify XP + loot drop
+  state.player.actionCooldownMs = 0;
   const killHit = combat.performPlayerAttack(now + 2000, { forceCrit: true });
   assert.equal(killHit.hits[0].killed, true);
   assert.equal(state.world.activeEnemies.has('test_wolf_front'), false);
   assert.ok(state.player.xp >= 25);
+
+  // Knockback must be clamped to world bounds and blocked by solid obstacles
+  state.player.actionCooldownMs = 0;
+  const wallX = 5120 - 12;
+  const edgeWolf = ai.createEnemyInstance(
+    'test_wolf_edge',
+    '4_2',
+    4,
+    2,
+    'enemy_forest_wolf',
+    wallX,
+    2500
+  );
+  state.player.x = wallX - 40;
+  state.player.y = 2500;
+  state.player.facing = 'e';
+  state.world.activeEnemies.set(edgeWolf.id, edgeWolf);
+  combat.performPlayerAttack(now + 3000, { forceCrit: false });
+  assert.ok(edgeWolf.x <= 5120 && edgeWolf.x >= 0);
 });
 
 test('Dodge roll i-frames evade telegraphed enemy attacks; lethal damage respawns safely at Kamp Awal with ZERO items lost', () => {
@@ -230,14 +264,15 @@ test('ProgressionSystem scales stats on Level Up and Well-Fed buffs stamina & pa
   assert.equal(state.player.maxStamina, GAME_CONFIG.PLAYER_MAX_STAMINA + 5);
   assert.equal(state.player.xp, 10);
 
-  // Test Well-Fed HP regen (+2 HP every 3s) and +25% stamina regen
+  // Test Well-Fed HP regen every 5000ms using wellFedHpRegen and +25% stamina regen
   const now = 1_700_000_000_000;
   state.player.hp = 60;
   state.player.stamina = 20;
   state.player.wellFedUntilMs = now + 30_000;
+  state.player.wellFedHpRegen = 3;
 
-  prog.updateWellFed(3000, now + 1000);
-  assert.equal(state.player.hp, 62);
+  prog.updateWellFed(5000, now + 1000);
+  assert.equal(state.player.hp, 63);
 
   movement.update(1.0, now + 1000);
   const expectedStamina = 20 + GAME_CONFIG.STAMINA_REGEN_PER_SEC * 1.25;

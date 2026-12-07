@@ -65,7 +65,7 @@ export class MovementSystem {
 
   triggerPrimaryAction() {
     const p = this.state.player;
-    if (p.actionCooldownMs > 0) {
+    if (p.actionCooldownMs > 0 || p.state === 'DODGE') {
       return { ok: false, reason: 'COOLDOWN' };
     }
     const attackSpeed = Math.max(0.6, p.derivedStats?.attackSpeed || 1.0);

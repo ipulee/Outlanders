@@ -31,6 +31,8 @@ export function createInitialGameState() {
       invulnerableUntilMs: 0,
       wellFedUntilMs: 0,
       wellFedTickAccumMs: 0,
+      wellFedHpRegen: 2,
+      wellFedStaminaPct: 20,
       level: 1,
       xp: 0,
       xpToNext: 100,

@@ -8,6 +8,27 @@ export class HudView {
     this.dispatcher = dispatcher;
     this._toastTimer = null;
     this._confirmReset = false;
+    this._hudCache = {
+      zoneText: null,
+      levelText: null,
+      wellFedActive: null,
+      wellFedText: null,
+      hpWidth: null,
+      hpText: null,
+      stWidth: null,
+      stText: null,
+      xpWidth: null,
+      xpText: null,
+      invText: null,
+      dodgeCooldown: null,
+      buildActive: null,
+      actionText: null,
+      actionClass: null,
+    };
+    this._quickSlotCache = [
+      { key: null, qty: null, instanceId: null },
+      { key: null, qty: null, instanceId: null },
+    ];
 
     this._renderDOM();
     this._cacheElements();
@@ -138,6 +159,18 @@ export class HudView {
 
     this.btnQuick1 = this.rootEl.querySelector('#btn-quick-1');
     this.btnQuick2 = this.rootEl.querySelector('#btn-quick-2');
+    this.quickSlotViews = [
+      {
+        btn: this.btnQuick1,
+        iconEl: this.btnQuick1.querySelector('.quick-slot-icon'),
+        qtyEl: this.btnQuick1.querySelector('.quick-slot-qty'),
+      },
+      {
+        btn: this.btnQuick2,
+        iconEl: this.btnQuick2.querySelector('.quick-slot-icon'),
+        qtyEl: this.btnQuick2.querySelector('.quick-slot-qty'),
+      },
+    ];
     this.btnDodge = this.rootEl.querySelector('#btn-dodge');
     this.btnAction = this.rootEl.querySelector('#btn-action');
     this.btnOpenInventory = this.rootEl.querySelector('#btn-open-inventory');
@@ -241,17 +274,35 @@ export class HudView {
 
   updateHud(gameState, usedSlots) {
     const p = gameState.player;
-    this.elZoneTitle.textContent =
-      p.zoneId === 'homestead_base' ? UI_TEXT_ID.ZONE_BASE : UI_TEXT_ID.ZONE_FOREST;
-    this.elLevelBadge.textContent = `${UI_TEXT_ID.HUD_LEVEL} ${p.level || 1}`;
+    const c = this._hudCache;
+
+    const zoneText = p.zoneId === 'homestead_base' ? UI_TEXT_ID.ZONE_BASE : UI_TEXT_ID.ZONE_FOREST;
+    if (c.zoneText !== zoneText) {
+      c.zoneText = zoneText;
+      this.elZoneTitle.textContent = zoneText;
+    }
+
+    const levelText = `${UI_TEXT_ID.HUD_LEVEL} ${p.level || 1}`;
+    if (c.levelText !== levelText) {
+      c.levelText = levelText;
+      this.elLevelBadge.textContent = levelText;
+    }
 
     const now = Date.now();
-    if (p.wellFedUntilMs > now) {
+    const wellFedActive = p.wellFedUntilMs > now;
+    if (c.wellFedActive !== wellFedActive) {
+      c.wellFedActive = wellFedActive;
+      this.elWellFed.classList.toggle('active', wellFedActive);
+    }
+    if (wellFedActive) {
       const remSec = Math.ceil((p.wellFedUntilMs - now) / 1000);
-      this.elWellFed.textContent = `${UI_TEXT_ID.HUD_WELL_FED} · ${remSec}d`;
-      this.elWellFed.classList.add('active');
-    } else {
-      this.elWellFed.classList.remove('active');
+      const wellFedText = `${UI_TEXT_ID.HUD_WELL_FED} · ${remSec}d`;
+      if (c.wellFedText !== wellFedText) {
+        c.wellFedText = wellFedText;
+        this.elWellFed.textContent = wellFedText;
+      }
+    } else if (c.wellFedText !== '') {
+      c.wellFedText = '';
     }
 
     const hpNow = Math.round(p.hp);
@@ -261,88 +312,161 @@ export class HudView {
     const xpNow = Math.round(p.xp || 0);
     const xpMax = Math.max(1, Math.round(p.xpToNext || 100));
 
-    this.elHpFill.style.width = `${Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100))}%`;
-    this.elHpVal.textContent = `${hpNow}/${hpMax}`;
-    this.elStaminaFill.style.width = `${Math.max(0, Math.min(100, (p.stamina / p.maxStamina) * 100))}%`;
-    this.elStaminaVal.textContent = `${stNow}/${stMax}`;
-    this.elXpFill.style.width = `${Math.max(0, Math.min(100, (xpNow / xpMax) * 100))}%`;
-    this.elXpVal.textContent = `${xpNow}/${xpMax}`;
+    const hpWidth = `${Math.round(Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100)) * 10) / 10}%`;
+    const hpText = `${hpNow}/${hpMax}`;
+    if (c.hpWidth !== hpWidth) {
+      c.hpWidth = hpWidth;
+      this.elHpFill.style.width = hpWidth;
+    }
+    if (c.hpText !== hpText) {
+      c.hpText = hpText;
+      this.elHpVal.textContent = hpText;
+    }
 
-    this.btnOpenInventory.textContent = `${UI_TEXT_ID.BTN_INVENTORY} (${usedSlots}/${gameState.inventory.capacity})`;
+    const stWidth = `${Math.round(Math.max(0, Math.min(100, (p.stamina / p.maxStamina) * 100)) * 10) / 10}%`;
+    const stText = `${stNow}/${stMax}`;
+    if (c.stWidth !== stWidth) {
+      c.stWidth = stWidth;
+      this.elStaminaFill.style.width = stWidth;
+    }
+    if (c.stText !== stText) {
+      c.stText = stText;
+      this.elStaminaVal.textContent = stText;
+    }
 
-    if (p.dodgeCooldownMs > 0 || p.stamina < GAME_CONFIG.DODGE_STAMINA_COST) {
-      this.btnDodge.classList.add('on-cooldown');
-    } else {
-      this.btnDodge.classList.remove('on-cooldown');
+    const xpWidth = `${Math.round(Math.max(0, Math.min(100, (xpNow / xpMax) * 100)) * 10) / 10}%`;
+    const xpText = `${xpNow}/${xpMax}`;
+    if (c.xpWidth !== xpWidth) {
+      c.xpWidth = xpWidth;
+      this.elXpFill.style.width = xpWidth;
+    }
+    if (c.xpText !== xpText) {
+      c.xpText = xpText;
+      this.elXpVal.textContent = xpText;
+    }
+
+    const invText = `${UI_TEXT_ID.BTN_INVENTORY} (${usedSlots}/${gameState.inventory.capacity})`;
+    if (c.invText !== invText) {
+      c.invText = invText;
+      this.btnOpenInventory.textContent = invText;
+    }
+
+    const dodgeCooldown = p.dodgeCooldownMs > 0 || p.stamina < GAME_CONFIG.DODGE_STAMINA_COST;
+    if (c.dodgeCooldown !== dodgeCooldown) {
+      c.dodgeCooldown = dodgeCooldown;
+      this.btnDodge.classList.toggle('on-cooldown', dodgeCooldown);
     }
 
     const bm = gameState.base?.buildMode;
-    if (this.btnOpenBuild) {
-      this.btnOpenBuild.classList.toggle('active', Boolean(bm?.active));
+    const buildActive = Boolean(bm?.active);
+    if (this.btnOpenBuild && c.buildActive !== buildActive) {
+      c.buildActive = buildActive;
+      this.btnOpenBuild.classList.toggle('active', buildActive);
     }
 
-    this.btnAction.classList.remove('has-target', 'has-combat-target', 'has-structure-target');
+    let nextActionText = UI_TEXT_ID.BTN_ACTION_ATTACK;
+    let nextActionClass = '';
     if (bm?.active) {
-      this.btnAction.textContent = UI_TEXT_ID.BUILD_PLACE_BTN;
+      nextActionText = UI_TEXT_ID.BUILD_PLACE_BTN;
       if (bm.isValid) {
-        this.btnAction.classList.add('has-structure-target');
+        nextActionClass = 'has-structure-target';
       }
     } else if (p.nearbyEnemy) {
-      this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_ATTACK;
-      this.btnAction.classList.add('has-combat-target');
+      nextActionText = UI_TEXT_ID.BTN_ACTION_ATTACK;
+      nextActionClass = 'has-combat-target';
     } else if (p.nearbyStructure) {
       const s = p.nearbyStructure;
       if (s.category === 'door') {
-        this.btnAction.textContent = s.isOpen
+        nextActionText = s.isOpen
           ? UI_TEXT_ID.BTN_INTERACT_DOOR_CLOSE
           : UI_TEXT_ID.BTN_INTERACT_DOOR_OPEN;
       } else if (s.category === 'storage') {
-        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_CHEST;
+        nextActionText = UI_TEXT_ID.BTN_INTERACT_CHEST;
       } else if (s.stationType === 'furnace') {
-        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_FURNACE;
+        nextActionText = UI_TEXT_ID.BTN_INTERACT_FURNACE;
       } else if (s.stationType === 'workbench') {
-        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_WORKBENCH;
+        nextActionText = UI_TEXT_ID.BTN_INTERACT_WORKBENCH;
       } else {
-        this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_DEFAULT;
+        nextActionText = UI_TEXT_ID.BTN_ACTION_DEFAULT;
       }
-      this.btnAction.classList.add('has-structure-target');
+      nextActionClass = 'has-structure-target';
     } else if (p.nearbyTarget) {
       const actionMap = {
         chop: UI_TEXT_ID.BTN_ACTION_CHOP,
         mine: UI_TEXT_ID.BTN_ACTION_MINE,
         gather: UI_TEXT_ID.BTN_ACTION_GATHER,
       };
-      this.btnAction.textContent = actionMap[p.nearbyTarget.actionType] || UI_TEXT_ID.BTN_ACTION_DEFAULT;
-      this.btnAction.classList.add('has-target');
-    } else {
-      this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_ATTACK;
+      nextActionText = actionMap[p.nearbyTarget.actionType] || UI_TEXT_ID.BTN_ACTION_DEFAULT;
+      nextActionClass = 'has-target';
+    }
+
+    if (c.actionClass !== nextActionClass) {
+      c.actionClass = nextActionClass;
+      this.btnAction.classList.remove('has-target', 'has-combat-target', 'has-structure-target');
+      if (nextActionClass) {
+        this.btnAction.classList.add(nextActionClass);
+      }
+    }
+    if (c.actionText !== nextActionText) {
+      c.actionText = nextActionText;
+      this.btnAction.textContent = nextActionText;
     }
 
     this._syncQuickSlots(gameState.inventory.items);
   }
 
   _syncQuickSlots(items) {
-    const consumables = items.filter(
-      (it) => it.containerId === 'player_bag' && it.itemType === 'consumable' && it.quantity > 0
-    );
-    const slots = [this.btnQuick1, this.btnQuick2];
-    for (let i = 0; i < slots.length; i += 1) {
-      const btn = slots[i];
-      const item = consumables[i] || null;
-      const iconEl = btn.querySelector('.quick-slot-icon');
-      const qtyEl = btn.querySelector('.quick-slot-qty');
-      if (item) {
-        btn.classList.remove('empty');
-        btn.dataset.instanceId = item.instanceId;
-        iconEl.innerHTML = getItemIconSvg(item.iconKey);
-        qtyEl.textContent = `x${item.quantity}`;
-        btn.title = `${item.nameId} (${item.quantity})`;
-      } else {
-        btn.classList.add('empty');
-        delete btn.dataset.instanceId;
-        iconEl.textContent = String(i + 1);
-        qtyEl.textContent = '';
-        btn.title = UI_TEXT_ID.QUICK_SLOT_EMPTY;
+    let slot0 = null;
+    let slot1 = null;
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (it.containerId === 'player_bag' && it.itemType === 'consumable' && it.quantity > 0) {
+        if (!slot0) {
+          slot0 = it;
+        } else {
+          slot1 = it;
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < 2; i += 1) {
+      const item = i === 0 ? slot0 : slot1;
+      const view = this.quickSlotViews[i];
+      const prev = this._quickSlotCache[i];
+      const nextKey = item ? item.iconKey : '__empty__';
+      const nextQty = item ? item.quantity : 0;
+      const nextInstanceId = item ? item.instanceId : null;
+
+      if (prev.key !== nextKey) {
+        prev.key = nextKey;
+        if (item) {
+          view.btn.classList.remove('empty');
+          view.iconEl.innerHTML = getItemIconSvg(item.iconKey);
+        } else {
+          view.btn.classList.add('empty');
+          view.iconEl.textContent = String(i + 1);
+        }
+      }
+
+      if (prev.instanceId !== nextInstanceId) {
+        prev.instanceId = nextInstanceId;
+        if (nextInstanceId) {
+          view.btn.dataset.instanceId = nextInstanceId;
+        } else {
+          delete view.btn.dataset.instanceId;
+        }
+      }
+
+      if (prev.qty !== nextQty || (!item && prev.key !== nextKey)) {
+        prev.qty = nextQty;
+        if (item) {
+          view.qtyEl.textContent = `x${item.quantity}`;
+          view.btn.title = `${item.nameId} (${item.quantity})`;
+        } else {
+          view.qtyEl.textContent = '';
+          view.btn.title = UI_TEXT_ID.QUICK_SLOT_EMPTY;
+        }
       }
     }
   }

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --hud-surface: rgba(19, 25, 22, 0.86);
+  --hud-surface: rgba(19, 25, 22, 0.92);
   --hud-surface-solid: #161d19;
   --hud-surface-alt: #1e2722;
   --hud-border: rgba(235, 240, 232, 0.16);
@@ -79,7 +79,6 @@ body,
   padding: 8px 12px;
   min-width: 214px;
   max-width: 270px;
-  backdrop-filter: blur(4px);
 }
 
 .hud-zone-header {
@@ -1251,4 +1250,134 @@ body,
   gap: 6px;
 }
 
+/* Compact Landscape Mobile Optimization (Redmi 10: ~800-920 x 360-420 CSS px) */
+@media (max-height: 450px), (max-width: 920px) {
+  #ui-overlay {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
 
+  .hud-top-row {
+    gap: 8px;
+  }
+
+  .hud-vitals-panel {
+    min-width: 184px;
+    max-width: 224px;
+    padding: 6px 9px;
+  }
+
+  .hud-zone-header {
+    gap: 5px;
+    margin-bottom: 4px;
+  }
+
+  .hud-zone-title {
+    font-size: 12px;
+  }
+
+  .vital-row {
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .vital-label {
+    width: 44px;
+    font-size: 10px;
+  }
+
+  .vital-value {
+    width: 44px;
+    font-size: 10px;
+  }
+
+  .hud-top-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+    max-width: 66%;
+  }
+
+  .minimap-box {
+    padding: 3px;
+  }
+
+  .minimap-canvas {
+    width: 54px;
+    height: 54px;
+  }
+
+  .hud-icon-btn {
+    min-width: 38px;
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+
+  .joystick-zone {
+    width: 130px;
+    height: 130px;
+  }
+
+  .joystick-base {
+    left: 12px;
+    bottom: 12px;
+    width: 94px;
+    height: 94px;
+  }
+
+  .joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  .action-cluster {
+    gap: 8px;
+    padding-bottom: 8px;
+    padding-right: 4px;
+  }
+
+  .quick-slots-col {
+    gap: 6px;
+  }
+
+  .btn-quick-slot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .btn-dodge {
+    width: 52px;
+    height: 52px;
+    font-size: 11px;
+  }
+
+  .btn-primary-action {
+    width: 68px;
+    height: 68px;
+    font-size: 12px;
+  }
+
+  .build-toolbar {
+    width: min(410px, calc(100% - 210px));
+    min-width: 240px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .build-item-btn {
+    min-height: 42px;
+    padding: 4px 2px;
+  }
+
+  .modal-card.inv-modal-card,
+  .modal-card.craft-modal-card {
+    height: min(92vh, 385px);
+    padding: 12px;
+  }
+
+  .inv-slot-card {
+    min-height: 64px;
+  }
+}

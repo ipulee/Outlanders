@@ -12,6 +12,7 @@ const BUILD_REJECT_TOASTS = Object.freeze({
   OCCUPIED: UI_TEXT_ID.BUILD_OCCUPIED,
   NO_MATERIAL: UI_TEXT_ID.BUILD_NO_MATERIAL,
   PLAYER_BLOCKING: UI_TEXT_ID.BUILD_PLAYER_BLOCKING,
+  BLOCKED_BY_PLAYER: UI_TEXT_ID.BUILD_PLAYER_BLOCKING,
   CHEST_NOT_EMPTY: UI_TEXT_ID.TOAST_CHEST_NOT_EMPTY,
   DEMOLISH_HAS_OBJECT: UI_TEXT_ID.TOAST_DEMOLISH_HAS_OBJECT,
 });
@@ -84,6 +85,7 @@ export class UIManager {
       onToggleBuildMode: (forcedActive) => this._toggleBuildMode(forcedActive),
     });
 
+    this._lastWellFedSec = -1;
     const state = getState();
     this.hud.syncSettingsButtons(state.settings.targetFps, state.settings.joystickMode);
 
@@ -204,8 +206,16 @@ export class UIManager {
   }
 
   flushDirty(gameState) {
-    if (gameState.uiFlags.hudDirty || gameState.player.wellFedUntilMs > Date.now()) {
+    const now = Date.now();
+    const wellFedRemSec =
+      gameState.player.wellFedUntilMs > now
+        ? Math.ceil((gameState.player.wellFedUntilMs - now) / 1000)
+        : 0;
+    const wellFedChanged = wellFedRemSec !== this._lastWellFedSec;
+
+    if (gameState.uiFlags.hudDirty || wellFedChanged) {
       gameState.uiFlags.hudDirty = false;
+      this._lastWellFedSec = wellFedRemSec;
       this.hud.updateHud(gameState, this.inventorySystem.getUsedSlotCount());
     }
     if (gameState.uiFlags.minimapDirty) {

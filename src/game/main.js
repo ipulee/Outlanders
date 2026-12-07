@@ -139,7 +139,7 @@ export async function bootstrapGame() {
     const actionRes = movementSystem.triggerPrimaryAction();
     if (!actionRes.ok) return actionRes;
     if (actionRes.enemyTarget) {
-      return combatSystem.performPlayerAttack();
+      return combatSystem.performPlayerAttack(Date.now(), { bypassCooldown: true });
     }
     if (actionRes.structureTarget) {
       const s = actionRes.structureTarget;
@@ -160,7 +160,7 @@ export async function bootstrapGame() {
     if (actionRes.target) {
       return gatheringSystem.interactWithTarget(actionRes.target);
     }
-    return combatSystem.performPlayerAttack();
+    return combatSystem.performPlayerAttack(Date.now(), { bypassCooldown: true });
   });
 
   dispatcher.register('TOGGLE_BUILD_MODE', ({ active }) => {

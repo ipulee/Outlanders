@@ -70,10 +70,9 @@ export class EnemyAISystem {
   spawnEnemiesForChunk(chunk, nowMs = Date.now()) {
     if (!chunk || chunk.zoneId === 'homestead_base') return;
 
-    const existing = Array.from(this.state.world.activeEnemies.values()).some(
-      (en) => en.chunkKey === chunk.key
-    );
-    if (existing) return;
+    for (const en of this.state.world.activeEnemies.values()) {
+      if (en.chunkKey === chunk.key) return;
+    }
 
     const rng = createSeededRng(hash2D(this.state.world.seed ^ 0x5f3759df, chunk.cx, chunk.cy));
     const isOuter =
@@ -195,9 +194,7 @@ export class EnemyAISystem {
     const p = this.state.player;
     const playerInSafeZone = this.isInsideSafeZone(p.x, p.y, 0);
 
-    const enemies = Array.from(this.state.world.activeEnemies.values());
-    for (let i = 0; i < enemies.length; i += 1) {
-      const enemy = enemies[i];
+    for (const enemy of this.state.world.activeEnemies.values()) {
       if (!enemy || enemy.hp <= 0) continue;
 
       if (enemy.hitFlashMs > 0) {
@@ -217,8 +214,13 @@ export class EnemyAISystem {
         }
       }
 
-      const distToPlayer = Math.hypot(p.x - enemy.x, p.y - enemy.y);
-      const distFromHome = Math.hypot(enemy.x - enemy.homeX, enemy.y - enemy.homeY);
+      const pdx = p.x - enemy.x;
+      const pdy = p.y - enemy.y;
+      const distToPlayerSq = pdx * pdx + pdy * pdy;
+      const distToPlayer = Math.sqrt(distToPlayerSq);
+      const hdx = enemy.x - enemy.homeX;
+      const hdy = enemy.y - enemy.homeY;
+      const distFromHome = Math.sqrt(hdx * hdx + hdy * hdy);
 
       switch (enemy.aiState) {
         case 'PATROL': {

@@ -64,13 +64,13 @@
   - XP, Level Up, **Well-Fed Buff** dari makanan, dan respawn aman di base (**tanpa item hilang**).
   - Pengujian: Unit test kalkulasi damage/mitigasi & uji combat pooling.
 
-### Stage 7 — Base Building (1 Homestead Base) & Integrasi Loop MVP [CURRENT]
+### Stage 7 — Base Building (1 Homestead Base) & Integrasi Loop MVP [APPROVED]
 - **Tujuan:** Pembangunan markas persisten:
   - Mode Bangun di area Kamp Awal (Lantai Kayu, Dinding Kayu, Pintu, Peti Penyimpanan, Stasiun Craft).
   - Grid snapping 2D 3/4 top-down, validasi penempatan (hijau/merah), dan persistensi penuh ke IndexedDB.
   - Pengujian: Uji validasi bangunan, collision dinding/pintu, dan save/load isi Peti Penyimpanan.
 
-### Stage 8 — Mobile Performance Pass & Verifikasi Redmi 10 (30 FPS)
+### Stage 8 — Mobile Performance Pass & Verifikasi Redmi 10 (30 FPS) [CURRENT]
 - **Tujuan:** Audit performa sebelum prototype MVP dinyatakan selesai:
   - Optimasi Texture Atlas (<= 2048×2048), audit Object Pooling, GC spikes, dan RAM footprint.
   - Pengujian penuh seluruh alur MVP pada viewport landscape & panduan verifikasi perangkat Redmi 10 Android 13 pada target **30 FPS stabil**.

@@ -18,6 +18,8 @@ export class SaveManager {
 
     this._debounceTimer = null;
     this._isFlushing = false;
+    this._pendingFlush = false;
+    this._pendingForcePlayer = false;
     this._boundVisibilityHandler = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
         this.flushDirty(true);
@@ -131,7 +133,11 @@ export class SaveManager {
   }
 
   async flushDirty(forcePlayer = false) {
-    if (this._isFlushing) return;
+    if (this._isFlushing) {
+      this._pendingFlush = true;
+      if (forcePlayer) this._pendingForcePlayer = true;
+      return;
+    }
     this._isFlushing = true;
 
     try {
@@ -195,6 +201,12 @@ export class SaveManager {
       }
     } finally {
       this._isFlushing = false;
+      if (this._pendingFlush) {
+        const force = this._pendingForcePlayer;
+        this._pendingFlush = false;
+        this._pendingForcePlayer = false;
+        await this.flushDirty(force);
+      }
     }
   }
 

@@ -1,6 +1,8 @@
+import { GAME_CONFIG } from '../config/gameConfig.js';
 import { createMaterialInstance } from '../core/AttributeUtils.js';
-import { createSeededRng, distanceSq, hash2D } from '../core/MathUtils.js';
+import { clamp, createSeededRng, distanceSq, hash2D } from '../core/MathUtils.js';
 import { getEnemyDef } from '../data/entities.js';
+import { getTraitById } from '../data/traits.js';
 
 export function calculateMitigatedDamage(rawDamage, defense = 0) {
   const safeRaw = Math.max(0, rawDamage || 0);
@@ -36,17 +38,25 @@ export class CombatSystem {
     this.progressionSystem = progressionSystem;
     this.enemyAISystem = enemyAISystem;
     this.eventBus = eventBus;
+    this._kbCheckBuffer = [];
   }
 
   performPlayerAttack(nowMs = Date.now(), options = {}) {
     const p = this.state.player;
+    if (!options.bypassCooldown && (p.actionCooldownMs > 0 || p.state === 'DODGE')) {
+      return { ok: false, reason: 'COOLDOWN' };
+    }
+
     const stats = p.derivedStats || { attackDamage: 5, attackSpeed: 1.0, critChancePct: 2 };
+    p.actionCooldownMs = Math.round(650 / Math.max(0.5, stats.attackSpeed || 1));
+
     const facingVec = FACING_VECTORS[p.facing] || FACING_VECTORS.s;
     const baseReach = 86;
 
     const weapon = this.equipmentSystem ? this.equipmentSystem.getEquippedItem('weapon') : null;
     const weaponTraits = weapon?.traits || [];
     const hasSerrated = weaponTraits.includes('trait_bergerigi');
+    const serratedChance = getTraitById('trait_bergerigi')?.effectValue ?? 0.15;
 
     const hitEnemies = [];
     const activeEnemies = this.state.world.activeEnemies;
@@ -55,17 +65,20 @@ export class CombatSystem {
     }
 
     const rng = options.rng || Math.random;
-    const enemiesSnapshot = Array.from(activeEnemies.values());
+    const maxWorld =
+      (this.state.world.chunkSizePx || GAME_CONFIG.CHUNK_PIXEL_SIZE) *
+      GAME_CONFIG.WORLD_CHUNKS_X;
 
-    for (let i = 0; i < enemiesSnapshot.length; i += 1) {
-      const enemy = enemiesSnapshot[i];
+    for (const enemy of activeEnemies.values()) {
       if (!enemy || enemy.hp <= 0) continue;
 
       const dx = enemy.x - p.x;
       const dy = enemy.y - p.y;
-      const dist = Math.hypot(dx, dy);
       const maxDist = baseReach + (enemy.radius || 16);
-      if (dist > maxDist) continue;
+      const dSq = dx * dx + dy * dy;
+      if (dSq > maxDist * maxDist) continue;
+
+      const dist = Math.sqrt(dSq);
 
       // Directional melee arc (dot >= 0.1 or close contact <= 40px)
       if (dist > 40) {
@@ -81,18 +94,37 @@ export class CombatSystem {
       enemy.hp = Math.max(0, enemy.hp - damage);
       enemy.hitFlashMs = 150;
 
-      // Knockback ringan
+      // Knockback ringan dengan batas dunia dan pencegahan tembus prop/bangunan solid
       if (dist > 1) {
         const kb = 14;
-        enemy.x += (dx / dist) * kb;
-        enemy.y += (dy / dist) * kb;
+        const pad = enemy.radius || 16;
+        const nextX = clamp(enemy.x + (dx / dist) * kb, 0, maxWorld);
+        const nextY = clamp(enemy.y + (dy / dist) * kb, 0, maxWorld);
+        let blocked = false;
+        const grid = this.enemyAISystem?.spatialGrid;
+        if (grid) {
+          grid.queryRadius(nextX, nextY, pad + 4, this._kbCheckBuffer);
+          for (let k = 0; k < this._kbCheckBuffer.length; k += 1) {
+            const obs = this._kbCheckBuffer[k];
+            if (!obs.solid) continue;
+            const minObsDist = pad + (obs.radius || 16);
+            if (distanceSq(nextX, nextY, obs.x, obs.y) < minObsDist * minObsDist) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (!blocked) {
+          enemy.x = nextX;
+          enemy.y = nextY;
+        }
       }
 
       // Trait Bergerigi: menerapkan efek pendarahan (bleed DoT)
       let appliedBleed = false;
       if (enemy.hp > 0 && hasSerrated) {
-        const bleedChance = options.forceBleed === true ? 0 : rng();
-        if (options.forceBleed !== false && bleedChance <= 0.35) {
+        const bleedRoll = options.forceBleed === true ? 0 : rng();
+        if (options.forceBleed !== false && bleedRoll <= serratedChance) {
           enemy.bleedTicksLeft = 3;
           enemy.bleedAccumMs = 0;
           enemy.bleedDamage = Math.max(2, Math.round((stats.attackDamage || 5) * 0.18));

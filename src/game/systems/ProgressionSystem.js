@@ -104,11 +104,12 @@ export class ProgressionSystem {
     p.wellFedTickAccumMs = (p.wellFedTickAccumMs || 0) + dtMs;
     let healed = false;
 
-    while (p.wellFedTickAccumMs >= 3000) {
-      p.wellFedTickAccumMs -= 3000;
+    while (p.wellFedTickAccumMs >= 5000) {
+      p.wellFedTickAccumMs -= 5000;
       if (p.hp > 0 && p.hp < p.maxHp) {
         const before = p.hp;
-        p.hp = Math.min(p.maxHp, p.hp + 2);
+        const regenAmount = p.wellFedHpRegen || 2;
+        p.hp = Math.min(p.maxHp, p.hp + regenAmount);
         if (p.hp > before) {
           healed = true;
           this.state.dirtyStores.player = true;

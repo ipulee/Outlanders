@@ -208,3 +208,40 @@ test('MovementSystem nearbyTarget carries chunkKey so GatheringSystem can gather
   }
 });
 
+test('SaveManager queues and executes _pendingFlush when flushDirty is called concurrently', async () => {
+  const dbClient = createMemoryDbClient();
+  let releaseFirstWrite;
+  const originalPut = dbClient.put.bind(dbClient);
+  let putCalls = 0;
+  dbClient.put = async (storeName, record) => {
+    putCalls += 1;
+    if (putCalls === 1) {
+      await new Promise((resolve) => {
+        releaseFirstWrite = resolve;
+      });
+    }
+    return originalPut(storeName, record);
+  };
+
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const inv = new InventorySystem(state, bus);
+  const save = new SaveManager({ dbClient, gameState: state, inventorySystem: inv, eventBus: bus });
+
+  state.player.x = 2600;
+  state.dirtyStores.player = true;
+  const firstFlush = save.flushDirty();
+
+  // While firstFlush is suspended inside db.put, mutate state & request second flush
+  state.player.x = 2777;
+  state.dirtyStores.player = true;
+  const secondFlush = save.flushDirty(true);
+
+  releaseFirstWrite();
+  await Promise.all([firstFlush, secondFlush]);
+
+  const savedPlayer = await dbClient.get('player_state', 'active_player');
+  assert.equal(savedPlayer.worldX, 2777);
+});
+
+

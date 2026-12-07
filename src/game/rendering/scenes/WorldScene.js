@@ -194,9 +194,11 @@ export class WorldScene extends Phaser.Scene {
 
     this._entityRenderer.sync(p, delta);
     this._enemyRenderer.sync(gameState.world.activeEnemies, delta);
+    this._enemyRenderer.cullToCamera(cam);
     this._buildPreviewRenderer.sync(gameState.base.buildMode);
     this._chunkRenderer.updateEffects(delta);
     this._chunkRenderer.cullToCamera(cam);
+    this._baseRenderer.cullToCamera(cam);
 
     this._combinedOccluders.length = 0;
     for (let i = 0; i < this._chunkRenderer.activePropSprites.length; i += 1) {

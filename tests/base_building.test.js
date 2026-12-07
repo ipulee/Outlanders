@@ -159,7 +159,13 @@ test('BaseBuildingSystem doors toggle SpatialGrid solidity and block/unblock Mov
   }
   assert.ok(state.player.x > doorCenter.x + 10, 'Open door should allow player passage');
 
-  // Player standing on door tile prevents building a solid chest on top
+  // Player standing on door tile cannot close the door or build chest on top
+  state.player.x = doorCenter.x;
+  state.player.y = doorCenter.y;
+  const blockedClose = building.toggleDoor(doorRes.structure.structureId);
+  assert.equal(blockedClose.ok, false);
+  assert.equal(blockedClose.reason, 'BLOCKED_BY_PLAYER');
+
   const chestOnPlayer = building.canPlaceStructure('bld_wooden_chest', 42, 42);
   assert.equal(chestOnPlayer.valid, false);
 });

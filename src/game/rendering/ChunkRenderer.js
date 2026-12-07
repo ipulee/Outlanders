@@ -82,7 +82,13 @@ export class ChunkRenderer {
     if (!sprite) return;
     const meta = sprite.getData('propMeta');
     const baseX = meta ? meta.x : sprite.x;
-    const existing = this._shakingProps.find((s) => s.sprite === sprite);
+    let existing = null;
+    for (let i = 0; i < this._shakingProps.length; i += 1) {
+      if (this._shakingProps[i].sprite === sprite) {
+        existing = this._shakingProps[i];
+        break;
+      }
+    }
     if (existing) {
       existing.remainingMs = 150;
       existing.baseX = baseX;
