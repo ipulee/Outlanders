@@ -24,7 +24,7 @@
 - **Deliverable:** `docs/GAME_DESIGN_DOCUMENT.md` (v1.1), `MASTER_PLAN.md`, `PROJECT_STATE.md`.
 - **Gate Persetujuan:** Disetujui pengguna.
 
-### Stage 2 — Technical Architecture & Data Schemas [CURRENT]
+### Stage 2 — Technical Architecture & Data Schemas [APPROVED]
 - **Tujuan:** Merancang arsitektur teknis modular tanpa menulis implementasi game penuh:
   - Struktur folder proyek konsisten (`core/`, `systems/`, `data/`, `rendering/`, `persistence/`, `ui/`).
   - Pemisahan tegas *Pure Game Logic* vs *Phaser 3 Renderer* & *Command/Event Bus* (yang memungkinkan *boundary* bersih antara MVP Offline dan adapter Multiplayer masa depan).
@@ -32,9 +32,9 @@
   - Skema **IndexedDB** (5 object stores, versioning, debounced save) & kontrak data JSON/JS untuk `materials`, `recipes` (dengan komponen & bobot inheritance), `entities`, dan `buildings`.
   - Rencana strategi pengujian (*unit tests* untuk formula deterministik Attribute Inheritance & *runtime/FPS profiling*).
 - **Deliverable:** `docs/TECHNICAL_ARCHITECTURE.md` & `docs/DATA_SCHEMAS.md`.
-- **Gate Persetujuan:** Persetujuan pengguna sebelum setup kode dimulai.
+- **Gate Persetujuan:** Disetujui pengguna.
 
-### Stage 3 — Core Engine, 3/4 Top-Down World & Movement (MVP Vertical Slice 1)
+### Stage 3 — Core Engine, 3/4 Top-Down World & Movement (MVP Vertical Slice 1) [CURRENT]
 - **Tujuan:** Fondasi dapat dijalankan di browser/Redmi 10:
   - Setup Phaser 3 (Landscape, DPR cap, 30 FPS target pacing, WebGL settings).
   - Rendering 2D sprite perspektif 3/4 top-down, Y-depth sorting (`footY`), dan *occlusion fade*.

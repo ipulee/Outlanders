@@ -1,0 +1,95 @@
+export class EntityRenderer {
+  constructor(scene) {
+    this.scene = scene;
+
+    this.shadow = scene.add.image(0, 0, 'atlas_actors', 'shadow_blob');
+    this.shadow.setDepth(1);
+
+    this.playerSprite = scene.add.image(0, 0, 'atlas_actors', 'player_s');
+    this.playerSprite.setOrigin(0.5, 0.88);
+
+    this.targetRing = scene.add.image(0, 0, 'atlas_world', 'fx_target_ring');
+    this.targetRing.setDepth(2);
+    this.targetRing.setVisible(false);
+
+    this.slashFx = scene.add.image(0, 0, 'atlas_world', 'fx_slash_arc');
+    this.slashFx.setVisible(false);
+    this._slashTimerMs = 0;
+    this._walkPhase = 0;
+  }
+
+  triggerActionVisual(payload) {
+    this._slashTimerMs = 170;
+    const angles = {
+      e: 0,
+      se: Math.PI * 0.25,
+      s: Math.PI * 0.5,
+      sw: Math.PI * 0.75,
+      w: Math.PI,
+      nw: -Math.PI * 0.75,
+      n: -Math.PI * 0.5,
+      ne: -Math.PI * 0.25,
+    };
+    const angle = angles[payload.facing] ?? 0;
+    this.slashFx.setPosition(
+      payload.x + Math.cos(angle) * 18,
+      payload.y - 16 + Math.sin(angle) * 14
+    );
+    this.slashFx.setRotation(angle);
+    this.slashFx.setDepth(payload.y + 4);
+    this.slashFx.setAlpha(0.92);
+    this.slashFx.setVisible(true);
+  }
+
+  sync(playerState, deltaMs) {
+    const frameMap = {
+      s: 'player_s',
+      se: 'player_s',
+      sw: 'player_s',
+      n: 'player_n',
+      ne: 'player_n',
+      nw: 'player_n',
+      e: 'player_e',
+      w: 'player_w',
+    };
+    const frame = frameMap[playerState.facing] || 'player_s';
+    if (this.playerSprite.frame.name !== frame) {
+      this.playerSprite.setFrame(frame);
+    }
+
+    let bobY = 0;
+    if (playerState.state === 'MOVE') {
+      this._walkPhase += deltaMs * 0.014;
+      bobY = -Math.abs(Math.sin(this._walkPhase)) * 3.5;
+    } else {
+      this._walkPhase = 0;
+    }
+
+    if (playerState.state === 'DODGE') {
+      this.playerSprite.setAlpha(0.72);
+      this.playerSprite.setTint(0xfef08a);
+    } else {
+      this.playerSprite.setAlpha(1);
+      this.playerSprite.clearTint();
+    }
+
+    this.shadow.setPosition(playerState.x, playerState.y + 1);
+    this.playerSprite.setPosition(playerState.x, playerState.y + bobY);
+    this.playerSprite.setDepth(playerState.y); // Y-depth sorting by footY
+
+    if (playerState.nearbyTarget) {
+      this.targetRing.setPosition(playerState.nearbyTarget.x, playerState.nearbyTarget.y + 2);
+      this.targetRing.setVisible(true);
+    } else {
+      this.targetRing.setVisible(false);
+    }
+
+    if (this._slashTimerMs > 0) {
+      this._slashTimerMs -= deltaMs;
+      this.slashFx.setAlpha(Math.max(0, this._slashTimerMs / 170));
+      if (this._slashTimerMs <= 0) {
+        this.slashFx.setVisible(false);
+      }
+    }
+  }
+}

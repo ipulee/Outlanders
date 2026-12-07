@@ -1,8 +1,8 @@
 # PROJECT STATE
 
-> **Terakhir Diperbarui:** Stage 2 (Technical Architecture & Data Schemas)  
-> **Stage Aktif:** Stage 2 — Technical Architecture & Data Schemas (Menunggu Persetujuan Pengguna)  
-> **Status Kode:** Belum ada kode game yang ditulis (menunggu persetujuan Stage 2 sebelum masuk Stage 3).
+> **Terakhir Diperbarui:** Stage 3 (Core Engine, 3/4 Top-Down World & Movement)  
+> **Stage Aktif:** Stage 3 — MVP Vertical Slice 1 (Selesai — Menunggu Review & Persetujuan Pengguna)  
+> **Status Kode:** Fondasi mesin game, world chunking, movement, renderer 3/4 top-down, dan HUD Landscape aktif & terkompilasi.
 
 ---
 
@@ -11,9 +11,9 @@
 | Stage | Nama Tahap | Status | Catatan |
 |---|---|---|---|
 | Stage 1 | Game Design Document (GDD v1.1) | **Disetujui** | `docs/GAME_DESIGN_DOCUMENT.md` (v1.1) |
-| Stage 2 | Technical Architecture & Data Schemas | **Selesai (Menunggu Persetujuan)** | `docs/TECHNICAL_ARCHITECTURE.md` & `docs/DATA_SCHEMAS.md` |
-| Stage 3 | Core Engine, 3/4 Top-Down World & Movement | Belum Dimulai | Terblokir hingga Stage 2 disetujui |
-| Stage 4 | Gathering, Mining/Logging, Inventory & IndexedDB | Belum Dimulai | - |
+| Stage 2 | Technical Architecture & Data Schemas | **Disetujui** | `docs/TECHNICAL_ARCHITECTURE.md` & `docs/DATA_SCHEMAS.md` |
+| Stage 3 | Core Engine, 3/4 Top-Down World & Movement | **Selesai (Menunggu Persetujuan)** | Vertical Slice 1 berjalan & 5/5 unit tests lulus |
+| Stage 4 | Gathering, Mining/Logging, Inventory & IndexedDB | Belum Dimulai | Terblokir hingga Stage 3 disetujui |
 | Stage 5 | Attribute Inheritance, Crafting & Equipment | Belum Dimulai | - |
 | Stage 6 | Real-Time Combat Sederhana & Progression | Belum Dimulai | - |
 | Stage 7 | Base Building (1 Base) & Loop MVP | Belum Dimulai | - |
@@ -22,15 +22,16 @@
 ---
 
 ## 2. Inventaris Workspace Terverifikasi (Fakta)
-Template awal workspace belum dimodifikasi:
-- `package.json` (berisi `react`, `vite`, `express`, `tailwindcss`, `typescript`; `phaser` belum terpasang)
-- `index.html`, `metadata.json`, `vite.config.ts`, `tsconfig.json`
-- `src/App.tsx`, `src/main.tsx`, `src/index.css` (masih placeholder bawaan template)
-- `docs/GAME_DESIGN_DOCUMENT.md` (v1.1 — Disetujui)
-- `docs/TECHNICAL_ARCHITECTURE.md` (v1.0 — Menunggu persetujuan)
-- `docs/DATA_SCHEMAS.md` (v1.0 — Menunggu persetujuan)
-- `MASTER_PLAN.md`
-- `PROJECT_STATE.md`
+- `package.json`: `phaser` terpasang (`^4.2.1` — kompatibel Scene/GameObject Phaser 3 + API `RenderTexture.stamp/render` terverifikasi dari `.d.ts`).
+- `index.html` & `metadata.json`: Disesuaikan untuk *Outland Forge* (Bahasa Indonesia, viewport mobile landscape).
+- `src/main.tsx`: Host shell tipis pemanggil `bootstrapGame()`.
+- `src/game/config/`: `gameConfig.js`, `phaserConfig.js`
+- `src/game/core/`: `MathUtils.js`, `EventBus.js`, `GameState.js`, `CommandDispatcher.js`, `SimulationClock.js`, `SpatialGrid.js`
+- `src/game/data/`: `i18n_id.js`
+- `src/game/systems/`: `WorldChunkSystem.js`, `MovementSystem.js`
+- `src/game/rendering/`: `ObjectPool.js`, `AtlasBuilder.js`, `ChunkRenderer.js`, `EntityRenderer.js`, `OcclusionSystem.js`, `scenes/BootScene.js`, `scenes/WorldScene.js`
+- `src/game/ui/`: `styles/gameUi.css`, `TouchControls.js`, `HudView.js`, `UIManager.js`
+- `tests/`: `chunk.test.js`, `movement.test.js` (5/5 test lulus via `node --test`)
 
 ---
 
@@ -47,6 +48,7 @@ Template awal workspace belum dimodifikasi:
 
 ---
 
-## 4. Poin Konfirmasi Sebelum Stage 3 (Setup Kode)
-1. Persetujuan atas struktur folder modular (`src/game/{core,systems,data,rendering,persistence,ui}`) dan pendekatan **Modular JavaScript ESM + HTML/CSS UI Overlay** di atas Vite (dengan `src/main.tsx` bertindak sebagai shell tipis pemanggil `bootstrapGame()`).
-2. Persetujuan atas kontrak skema data (`materials`, `traits`, `recipes`, `items`, `entities`, `buildings`) dan 5 object store **IndexedDB** (`outland_forge_db`).
+## 4. Poin Tindak Lanjut untuk Stage 4 (Setelah Stage 3 Disetujui)
+1. Implementasi data-driven `materials.js`, `traits.js`, `items.js`, dan `entities.js`.
+2. Implementasi `GatheringSystem.js` (Gathering permukaan + Logging dengan Kapak + Mining dasar dengan Beliung + pengurangan HP node & respawn delta).
+3. Implementasi `InventorySystem.js` (20 slot, `AttributeSignatureHash` stacking, panel UI Tas Bahasa Indonesia) & persistensi **IndexedDB** (`IndexedDBClient.js`, `SaveManager.js`, `Serializers.js`).

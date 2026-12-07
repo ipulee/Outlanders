@@ -1,5 +1,4 @@
-import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import './index.css';
+import './game/ui/styles/gameUi.css';
+import { bootstrapGame } from './game/main.js';
 
-createRoot(document.getElementById('root')!).render(<App />);
+bootstrapGame();
