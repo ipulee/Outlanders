@@ -19,12 +19,12 @@
 
 ## Peta Jalan Bertahap (*Phased Roadmap*)
 
-### Stage 1 — Game Design Document (GDD v1.1) [CURRENT]
+### Stage 1 — Game Design Document (GDD v1.1) [APPROVED]
 - **Tujuan:** Menetapkan visi game, perspektif **2D sprite 3/4 top-down** (gaya *Last Day on Earth*), target **30 FPS stabil**, batasan ruang lingkup MVP (1 wilayah hutan, 1 base, gathering, inventory, crafting, attribute inheritance, combat sederhana), formula matematis deterministik *Attribute Inheritance*, serta pemisahan prototype offline dari rencana multiplayer.
 - **Deliverable:** `docs/GAME_DESIGN_DOCUMENT.md` (v1.1), `MASTER_PLAN.md`, `PROJECT_STATE.md`.
-- **Gate Persetujuan:** Konfirmasi pengguna atas GDD v1.1 sebelum masuk Stage 2.
+- **Gate Persetujuan:** Disetujui pengguna.
 
-### Stage 2 — Technical Architecture & Data Schemas
+### Stage 2 — Technical Architecture & Data Schemas [CURRENT]
 - **Tujuan:** Merancang arsitektur teknis modular tanpa menulis implementasi game penuh:
   - Struktur folder proyek konsisten (`core/`, `systems/`, `data/`, `rendering/`, `persistence/`, `ui/`).
   - Pemisahan tegas *Pure Game Logic* vs *Phaser 3 Renderer* & *Command/Event Bus* (yang memungkinkan *boundary* bersih antara MVP Offline dan adapter Multiplayer masa depan).

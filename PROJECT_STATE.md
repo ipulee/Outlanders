@@ -1,8 +1,8 @@
 # PROJECT STATE
 
-> **Terakhir Diperbarui:** Stage 1 Revisi (GDD v1.1)  
-> **Stage Aktif:** Stage 1 — Game Design Document v1.1 (Menunggu Persetujuan Final Stage 1)  
-> **Status Kode:** Belum ada kode game yang ditulis (sesuai instruksi Stage 1).
+> **Terakhir Diperbarui:** Stage 2 (Technical Architecture & Data Schemas)  
+> **Stage Aktif:** Stage 2 — Technical Architecture & Data Schemas (Menunggu Persetujuan Pengguna)  
+> **Status Kode:** Belum ada kode game yang ditulis (menunggu persetujuan Stage 2 sebelum masuk Stage 3).
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Stage | Nama Tahap | Status | Catatan |
 |---|---|---|---|
-| Stage 1 | Game Design Document (GDD v1.1) | **Revisi Selesai (Menunggu Persetujuan)** | `docs/GAME_DESIGN_DOCUMENT.md` diperbarui ke v1.1 |
-| Stage 2 | Technical Architecture & Data Schemas | Belum Dimulai | Menunggu persetujuan Stage 1 v1.1 |
-| Stage 3 | Core Engine, 3/4 Top-Down World & Movement | Belum Dimulai | - |
+| Stage 1 | Game Design Document (GDD v1.1) | **Disetujui** | `docs/GAME_DESIGN_DOCUMENT.md` (v1.1) |
+| Stage 2 | Technical Architecture & Data Schemas | **Selesai (Menunggu Persetujuan)** | `docs/TECHNICAL_ARCHITECTURE.md` & `docs/DATA_SCHEMAS.md` |
+| Stage 3 | Core Engine, 3/4 Top-Down World & Movement | Belum Dimulai | Terblokir hingga Stage 2 disetujui |
 | Stage 4 | Gathering, Mining/Logging, Inventory & IndexedDB | Belum Dimulai | - |
 | Stage 5 | Attribute Inheritance, Crafting & Equipment | Belum Dimulai | - |
 | Stage 6 | Real-Time Combat Sederhana & Progression | Belum Dimulai | - |
@@ -26,13 +26,15 @@ Template awal workspace belum dimodifikasi:
 - `package.json` (berisi `react`, `vite`, `express`, `tailwindcss`, `typescript`; `phaser` belum terpasang)
 - `index.html`, `metadata.json`, `vite.config.ts`, `tsconfig.json`
 - `src/App.tsx`, `src/main.tsx`, `src/index.css` (masih placeholder bawaan template)
-- `docs/GAME_DESIGN_DOCUMENT.md` (v1.1)
-- `MASTER_PLAN.md` (sinkron v1.1)
-- `PROJECT_STATE.md` (dokumen ini)
+- `docs/GAME_DESIGN_DOCUMENT.md` (v1.1 — Disetujui)
+- `docs/TECHNICAL_ARCHITECTURE.md` (v1.0 — Menunggu persetujuan)
+- `docs/DATA_SCHEMAS.md` (v1.0 — Menunggu persetujuan)
+- `MASTER_PLAN.md`
+- `PROJECT_STATE.md`
 
 ---
 
-## 3. Keputusan Pengguna yang Sudah Terkunci (Dari Review Stage 1)
+## 3. Keputusan Pengguna yang Sudah Terkunci
 1. **Judul Kerja:** *Outland Forge* (masih bersifat sementara).
 2. **Orientasi Layar:** **Landscape**.
 3. **Mode MVP:** **Single-player Offline-First** (IndexedDB), terpisah dari rencana arsitektur multiplayer pasca-MVP.
@@ -45,6 +47,6 @@ Template awal workspace belum dimodifikasi:
 
 ---
 
-## 4. Poin Tindak Lanjut untuk Stage 2 (Setelah Stage 1 v1.1 Disetujui)
-1. Penyesuaian teknis workspace (`package.json` / struktur JavaScript modular Phaser 3 + HTML/CSS UI di atas Vite) akan dirinci pada `docs/TECHNICAL_ARCHITECTURE.md`.
-2. Merancang JSON schema eksplisit untuk `recipes` (slot, peran komponen, matriks bobot, faktor retensi $\alpha$, $N_{\text{maks}}$ trait) dan `materials` agar implementasi formula Stage 1 v1.1 siap diuji unit-test pada tahap implementasi.
+## 4. Poin Konfirmasi Sebelum Stage 3 (Setup Kode)
+1. Persetujuan atas struktur folder modular (`src/game/{core,systems,data,rendering,persistence,ui}`) dan pendekatan **Modular JavaScript ESM + HTML/CSS UI Overlay** di atas Vite (dengan `src/main.tsx` bertindak sebagai shell tipis pemanggil `bootstrapGame()`).
+2. Persetujuan atas kontrak skema data (`materials`, `traits`, `recipes`, `items`, `entities`, `buildings`) dan 5 object store **IndexedDB** (`outland_forge_db`).
