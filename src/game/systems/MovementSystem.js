@@ -28,7 +28,7 @@ export class MovementSystem {
     this.state.input.magnitude = clampedMag;
   }
 
-  triggerDodge() {
+  triggerDodge(nowMs = Date.now()) {
     const p = this.state.player;
     if (p.dodgeTimerMs > 0 || p.dodgeCooldownMs > 0) {
       return { ok: false, reason: 'COOLDOWN' };
@@ -54,6 +54,7 @@ export class MovementSystem {
     p.dodgeDirY = dirY;
     p.dodgeTimerMs = GAME_CONFIG.DODGE_DURATION_MS;
     p.dodgeCooldownMs = GAME_CONFIG.DODGE_COOLDOWN_MS;
+    p.invulnerableUntilMs = nowMs + GAME_CONFIG.DODGE_DURATION_MS + 40;
     p.state = 'DODGE';
     p.facing = resolveFacing8(dirX, dirY, p.facing);
     this.state.uiFlags.hudDirty = true;
@@ -67,18 +68,26 @@ export class MovementSystem {
     if (p.actionCooldownMs > 0) {
       return { ok: false, reason: 'COOLDOWN' };
     }
+    const attackSpeed = Math.max(0.6, p.derivedStats?.attackSpeed || 1.0);
+    const hasEnemyPriority = Boolean(p.nearbyEnemy) || !p.nearbyTarget;
     p.actionTimerMs = 180;
-    p.actionCooldownMs = GAME_CONFIG.ACTION_COOLDOWN_MS;
+    p.actionCooldownMs = hasEnemyPriority
+      ? Math.max(220, Math.round(GAME_CONFIG.ACTION_COOLDOWN_MS / attackSpeed))
+      : GAME_CONFIG.ACTION_COOLDOWN_MS;
     p.state = 'ACTION';
 
     const target = p.nearbyTarget;
+    const enemyTarget = p.nearbyEnemy || null;
+    const structureTarget = p.nearbyStructure || null;
     this.eventBus.emit('PLAYER_ACTION_TRIGGERED', {
       x: p.x,
       y: p.y,
       facing: p.facing,
       target,
+      enemyTarget,
+      structureTarget,
     });
-    return { ok: true, target };
+    return { ok: true, target, enemyTarget, structureTarget };
   }
 
   returnToBase() {
@@ -100,7 +109,7 @@ export class MovementSystem {
     return { ok: true };
   }
 
-  update(dtSec) {
+  update(dtSec, nowMs = Date.now()) {
     const dtMs = dtSec * 1000;
     const p = this.state.player;
     const prevX = p.x;
@@ -125,8 +134,10 @@ export class MovementSystem {
     } else {
       const mag = this.state.input.magnitude;
       if (mag > 0.01) {
-        p.vx = this.state.input.moveX * GAME_CONFIG.PLAYER_SPEED;
-        p.vy = this.state.input.moveY * GAME_CONFIG.PLAYER_SPEED;
+        const speedMult = p.derivedStats?.moveSpeedMultiplier || 1.0;
+        const speed = GAME_CONFIG.PLAYER_SPEED * speedMult;
+        p.vx = this.state.input.moveX * speed;
+        p.vy = this.state.input.moveY * speed;
         p.facing = resolveFacing8(this.state.input.moveX, this.state.input.moveY, p.facing);
         p.state = p.actionTimerMs > 0 ? 'ACTION' : 'MOVE';
       } else {
@@ -136,7 +147,11 @@ export class MovementSystem {
       }
 
       if (p.stamina < p.maxStamina) {
-        p.stamina = Math.min(p.maxStamina, p.stamina + GAME_CONFIG.STAMINA_REGEN_PER_SEC * dtSec);
+        const wellFedMult = (p.wellFedUntilMs || 0) > nowMs ? 1.25 : 1.0;
+        p.stamina = Math.min(
+          p.maxStamina,
+          p.stamina + GAME_CONFIG.STAMINA_REGEN_PER_SEC * wellFedMult * dtSec
+        );
         this.state.uiFlags.hudDirty = true;
       }
     }
@@ -202,14 +217,26 @@ export class MovementSystem {
 
     let closest = null;
     let closestDistSq = GAME_CONFIG.ACTION_RADIUS * GAME_CONFIG.ACTION_RADIUS;
+    let closestStruct = null;
+    let closestStructDistSq = GAME_CONFIG.ACTION_RADIUS * GAME_CONFIG.ACTION_RADIUS;
 
     for (let i = 0; i < this._nearbyBuffer.length; i += 1) {
       const item = this._nearbyBuffer[i];
-      if (!item.actionType) continue;
       const dSq = distanceSq(player.x, player.y, item.x, item.y);
-      if (dSq <= closestDistSq) {
+
+      if (item.actionType && dSq <= closestDistSq) {
         closestDistSq = dSq;
         closest = item;
+      }
+
+      const isInteractiveStructure =
+        item.kind === 'base_structure'
+          ? item.category === 'door' || item.category === 'storage' || item.category === 'station'
+          : item.kind === 'camp_hearth' || item.kind === 'camp_workbench';
+
+      if (isInteractiveStructure && dSq <= closestStructDistSq) {
+        closestStructDistSq = dSq;
+        closestStruct = item;
       }
     }
 
@@ -217,7 +244,63 @@ export class MovementSystem {
     const nextId = closest ? closest.id : null;
     if (prevId !== nextId) {
       player.nearbyTarget = closest
-        ? { id: closest.id, kind: closest.kind, actionType: closest.actionType, x: closest.x, y: closest.y }
+        ? {
+            id: closest.id,
+            chunkKey: closest.chunkKey,
+            kind: closest.kind,
+            actionType: closest.actionType,
+            x: closest.x,
+            y: closest.y,
+          }
+        : null;
+      this.state.uiFlags.hudDirty = true;
+    }
+
+    const prevStructId = player.nearbyStructure ? player.nearbyStructure.id : null;
+    const nextStructId = closestStruct ? closestStruct.id : null;
+    const prevStructOpen = player.nearbyStructure ? Boolean(player.nearbyStructure.isOpen) : null;
+    const nextStructOpen = closestStruct ? Boolean(closestStruct.isOpen) : null;
+    if (prevStructId !== nextStructId || prevStructOpen !== nextStructOpen) {
+      player.nearbyStructure = closestStruct
+        ? {
+            id: closestStruct.id,
+            structureId: closestStruct.structureId || null,
+            buildingId: closestStruct.buildingId || closestStruct.kind,
+            category: closestStruct.category || 'station',
+            stationType: closestStruct.stationType || null,
+            isOpen: Boolean(closestStruct.isOpen),
+            x: closestStruct.x,
+            y: closestStruct.y,
+          }
+        : null;
+      this.state.uiFlags.hudDirty = true;
+    }
+
+    let closestEnemy = null;
+    let closestEnemyDistSq = 92 * 92;
+    if (this.state.world.activeEnemies && this.state.world.activeEnemies.size > 0) {
+      for (const enemy of this.state.world.activeEnemies.values()) {
+        if (enemy.hp <= 0) continue;
+        const reach = 86 + (enemy.radius || 16);
+        const dSq = distanceSq(player.x, player.y, enemy.x, enemy.y);
+        if (dSq <= reach * reach && dSq < closestEnemyDistSq) {
+          closestEnemyDistSq = dSq;
+          closestEnemy = enemy;
+        }
+      }
+    }
+
+    const prevEnemyId = player.nearbyEnemy ? player.nearbyEnemy.id : null;
+    const nextEnemyId = closestEnemy ? closestEnemy.id : null;
+    if (prevEnemyId !== nextEnemyId) {
+      player.nearbyEnemy = closestEnemy
+        ? {
+            id: closestEnemy.id,
+            enemyTypeId: closestEnemy.enemyTypeId,
+            nameId: closestEnemy.nameId,
+            x: closestEnemy.x,
+            y: closestEnemy.y,
+          }
         : null;
       this.state.uiFlags.hudDirty = true;
     }

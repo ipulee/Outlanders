@@ -30,6 +30,7 @@ export function createPhaserConfig({ parent, scenes, targetFps = GAME_CONFIG.TAR
       antialias: false,
       roundPixels: true,
       pixelArt: false,
+      stencil: false,
       powerPreference: 'default',
       batchSize: 2048,
     },

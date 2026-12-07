@@ -1,11 +1,13 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { UI_TEXT_ID } from '../data/i18n_id.js';
+import { getItemIconSvg } from './ItemIcons.js';
 
 export class HudView {
   constructor(rootEl, dispatcher) {
     this.rootEl = rootEl;
     this.dispatcher = dispatcher;
     this._toastTimer = null;
+    this._confirmReset = false;
 
     this._renderDOM();
     this._cacheElements();
@@ -16,7 +18,11 @@ export class HudView {
     this.rootEl.innerHTML = `
       <div class="hud-top-row">
         <div class="hud-vitals-panel">
-          <h1 class="hud-zone-title" id="hud-zone-title">${UI_TEXT_ID.ZONE_BASE}</h1>
+          <div class="hud-zone-header">
+            <h1 class="hud-zone-title" id="hud-zone-title">${UI_TEXT_ID.ZONE_BASE}</h1>
+            <span class="hud-level-badge" id="hud-level-badge">${UI_TEXT_ID.HUD_LEVEL} 1</span>
+            <span class="hud-well-fed" id="hud-well-fed">${UI_TEXT_ID.HUD_WELL_FED}</span>
+          </div>
           <div class="vital-row">
             <span class="vital-label">${UI_TEXT_ID.HUD_HP}</span>
             <div class="vital-track"><div class="vital-fill hp" id="hud-hp-fill" style="width:100%"></div></div>
@@ -27,12 +33,21 @@ export class HudView {
             <div class="vital-track"><div class="vital-fill stamina" id="hud-stamina-fill" style="width:100%"></div></div>
             <span class="vital-value" id="hud-stamina-val">100/100</span>
           </div>
+          <div class="vital-row xp-row">
+            <span class="vital-label">XP</span>
+            <div class="vital-track xp-track"><div class="vital-fill xp" id="hud-xp-fill" style="width:0%"></div></div>
+            <span class="vital-value" id="hud-xp-val">0/100</span>
+          </div>
         </div>
 
         <div class="hud-top-right">
           <div class="minimap-box" aria-label="Peta Mini">
             <canvas class="minimap-canvas" id="hud-minimap" width="72" height="72"></canvas>
           </div>
+          <button type="button" class="hud-icon-btn" id="btn-open-inventory">${UI_TEXT_ID.BTN_INVENTORY} (0/20)</button>
+          <button type="button" class="hud-icon-btn" id="btn-open-crafting">${UI_TEXT_ID.BTN_CRAFTING}</button>
+          <button type="button" class="hud-icon-btn" id="btn-open-equipment">${UI_TEXT_ID.BTN_EQUIPMENT}</button>
+          <button type="button" class="hud-icon-btn" id="btn-open-build">${UI_TEXT_ID.BTN_BUILD}</button>
           <button type="button" class="hud-icon-btn" id="btn-open-settings">${UI_TEXT_ID.BTN_SETTINGS}</button>
         </div>
       </div>
@@ -45,12 +60,29 @@ export class HudView {
         </div>
 
         <div class="action-cluster">
+          <div class="quick-slots-col">
+            <button type="button" class="btn-quick-slot empty" id="btn-quick-1" title="Slot Cepat 1 (Tombol 1)">
+              <span class="quick-slot-icon">-</span>
+              <span class="quick-slot-qty"></span>
+            </button>
+            <button type="button" class="btn-quick-slot empty" id="btn-quick-2" title="Slot Cepat 2 (Tombol 2)">
+              <span class="quick-slot-icon">-</span>
+              <span class="quick-slot-qty"></span>
+            </button>
+          </div>
           <button type="button" class="btn-dodge" id="btn-dodge">${UI_TEXT_ID.BTN_DODGE}</button>
           <button type="button" class="btn-primary-action" id="btn-action">${UI_TEXT_ID.BTN_ACTION_DEFAULT}</button>
         </div>
       </div>
 
       <div class="hud-toast" id="hud-toast" role="status" aria-live="polite"></div>
+
+      <div class="build-toolbar" id="build-toolbar" aria-hidden="true"></div>
+
+      <div class="modal-backdrop" id="inventory-modal" aria-hidden="true"></div>
+      <div class="modal-backdrop" id="crafting-modal" aria-hidden="true"></div>
+      <div class="modal-backdrop" id="equipment-modal" aria-hidden="true"></div>
+      <div class="modal-backdrop" id="chest-modal" aria-hidden="true"></div>
 
       <div class="modal-backdrop" id="settings-modal" aria-hidden="true">
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -76,6 +108,11 @@ export class HudView {
           </div>
 
           <button type="button" class="modal-action-btn" id="btn-return-base">${UI_TEXT_ID.BTN_RETURN_BASE}</button>
+
+          <div class="modal-section" style="margin-bottom:0">
+            <span class="modal-label">${UI_TEXT_ID.SETTINGS_DATA_LABEL}</span>
+            <button type="button" class="modal-action-btn danger" id="btn-reset-save" style="margin-bottom:0">${UI_TEXT_ID.BTN_RESET_SAVE}</button>
+          </div>
         </div>
       </div>
     `;
@@ -83,10 +120,14 @@ export class HudView {
 
   _cacheElements() {
     this.elZoneTitle = this.rootEl.querySelector('#hud-zone-title');
+    this.elLevelBadge = this.rootEl.querySelector('#hud-level-badge');
+    this.elWellFed = this.rootEl.querySelector('#hud-well-fed');
     this.elHpFill = this.rootEl.querySelector('#hud-hp-fill');
     this.elHpVal = this.rootEl.querySelector('#hud-hp-val');
     this.elStaminaFill = this.rootEl.querySelector('#hud-stamina-fill');
     this.elStaminaVal = this.rootEl.querySelector('#hud-stamina-val');
+    this.elXpFill = this.rootEl.querySelector('#hud-xp-fill');
+    this.elXpVal = this.rootEl.querySelector('#hud-xp-val');
 
     this.elMinimap = this.rootEl.querySelector('#hud-minimap');
     this.minimapCtx = this.elMinimap.getContext('2d');
@@ -95,10 +136,21 @@ export class HudView {
     this.joystickBase = this.rootEl.querySelector('#joystick-base');
     this.joystickKnob = this.rootEl.querySelector('#joystick-knob');
 
+    this.btnQuick1 = this.rootEl.querySelector('#btn-quick-1');
+    this.btnQuick2 = this.rootEl.querySelector('#btn-quick-2');
     this.btnDodge = this.rootEl.querySelector('#btn-dodge');
     this.btnAction = this.rootEl.querySelector('#btn-action');
+    this.btnOpenInventory = this.rootEl.querySelector('#btn-open-inventory');
+    this.btnOpenCrafting = this.rootEl.querySelector('#btn-open-crafting');
+    this.btnOpenEquipment = this.rootEl.querySelector('#btn-open-equipment');
+    this.btnOpenBuild = this.rootEl.querySelector('#btn-open-build');
     this.elToast = this.rootEl.querySelector('#hud-toast');
+    this.buildToolbarEl = this.rootEl.querySelector('#build-toolbar');
 
+    this.inventoryModalBackdrop = this.rootEl.querySelector('#inventory-modal');
+    this.craftingModalBackdrop = this.rootEl.querySelector('#crafting-modal');
+    this.equipmentModalBackdrop = this.rootEl.querySelector('#equipment-modal');
+    this.chestModalBackdrop = this.rootEl.querySelector('#chest-modal');
     this.settingsModal = this.rootEl.querySelector('#settings-modal');
     this.btnOpenSettings = this.rootEl.querySelector('#btn-open-settings');
     this.btnCloseSettings = this.rootEl.querySelector('#btn-close-settings');
@@ -107,10 +159,13 @@ export class HudView {
     this.btnJoyFixed = this.rootEl.querySelector('#btn-joy-fixed');
     this.btnJoyDynamic = this.rootEl.querySelector('#btn-joy-dynamic');
     this.btnReturnBase = this.rootEl.querySelector('#btn-return-base');
+    this.btnResetSave = this.rootEl.querySelector('#btn-reset-save');
   }
 
   _bindModalEvents() {
     this.btnOpenSettings.addEventListener('click', () => {
+      this._confirmReset = false;
+      this.btnResetSave.textContent = UI_TEXT_ID.BTN_RESET_SAVE;
       this.settingsModal.classList.add('open');
       this.settingsModal.setAttribute('aria-hidden', 'false');
     });
@@ -122,26 +177,22 @@ export class HudView {
 
     this.btnFps30.addEventListener('click', () => {
       this.dispatcher.dispatch('SET_TARGET_FPS', { fps: 30 });
-      this.btnFps30.classList.add('active');
-      this.btnFps60.classList.remove('active');
+      this.syncSettingsButtons(30, null);
     });
 
     this.btnFps60.addEventListener('click', () => {
       this.dispatcher.dispatch('SET_TARGET_FPS', { fps: 60 });
-      this.btnFps60.classList.add('active');
-      this.btnFps30.classList.remove('active');
+      this.syncSettingsButtons(60, null);
     });
 
     this.btnJoyFixed.addEventListener('click', () => {
       this.dispatcher.dispatch('SET_JOYSTICK_MODE', { mode: 'fixed' });
-      this.btnJoyFixed.classList.add('active');
-      this.btnJoyDynamic.classList.remove('active');
+      this.syncSettingsButtons(null, 'fixed');
     });
 
     this.btnJoyDynamic.addEventListener('click', () => {
       this.dispatcher.dispatch('SET_JOYSTICK_MODE', { mode: 'dynamic' });
-      this.btnJoyDynamic.classList.add('active');
-      this.btnJoyFixed.classList.remove('active');
+      this.syncSettingsButtons(null, 'dynamic');
     });
 
     this.btnReturnBase.addEventListener('click', () => {
@@ -149,6 +200,29 @@ export class HudView {
       this.closeSettings();
       this.showToast(UI_TEXT_ID.TOAST_RETURNED_BASE);
     });
+
+    this.btnResetSave.addEventListener('click', () => {
+      if (!this._confirmReset) {
+        this._confirmReset = true;
+        this.btnResetSave.textContent = UI_TEXT_ID.BTN_CONFIRM_RESET;
+        return;
+      }
+      this._confirmReset = false;
+      this.closeSettings();
+      this.showToast(UI_TEXT_ID.TOAST_SAVE_RESET);
+      this.dispatcher.dispatch('RESET_SAVE_DATA');
+    });
+  }
+
+  syncSettingsButtons(targetFps, joystickMode) {
+    if (targetFps !== null) {
+      this.btnFps30.classList.toggle('active', targetFps === 30);
+      this.btnFps60.classList.toggle('active', targetFps === 60);
+    }
+    if (joystickMode !== null) {
+      this.btnJoyFixed.classList.toggle('active', joystickMode === 'fixed');
+      this.btnJoyDynamic.classList.toggle('active', joystickMode === 'dynamic');
+    }
   }
 
   closeSettings() {
@@ -162,23 +236,39 @@ export class HudView {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this.elToast.classList.remove('visible');
-    }, 1800);
+    }, 1900);
   }
 
-  updateHud(gameState) {
+  updateHud(gameState, usedSlots) {
     const p = gameState.player;
     this.elZoneTitle.textContent =
       p.zoneId === 'homestead_base' ? UI_TEXT_ID.ZONE_BASE : UI_TEXT_ID.ZONE_FOREST;
+    this.elLevelBadge.textContent = `${UI_TEXT_ID.HUD_LEVEL} ${p.level || 1}`;
+
+    const now = Date.now();
+    if (p.wellFedUntilMs > now) {
+      const remSec = Math.ceil((p.wellFedUntilMs - now) / 1000);
+      this.elWellFed.textContent = `${UI_TEXT_ID.HUD_WELL_FED} · ${remSec}d`;
+      this.elWellFed.classList.add('active');
+    } else {
+      this.elWellFed.classList.remove('active');
+    }
 
     const hpNow = Math.round(p.hp);
     const hpMax = Math.round(p.maxHp);
     const stNow = Math.round(p.stamina);
     const stMax = Math.round(p.maxStamina);
+    const xpNow = Math.round(p.xp || 0);
+    const xpMax = Math.max(1, Math.round(p.xpToNext || 100));
 
     this.elHpFill.style.width = `${Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100))}%`;
     this.elHpVal.textContent = `${hpNow}/${hpMax}`;
     this.elStaminaFill.style.width = `${Math.max(0, Math.min(100, (p.stamina / p.maxStamina) * 100))}%`;
     this.elStaminaVal.textContent = `${stNow}/${stMax}`;
+    this.elXpFill.style.width = `${Math.max(0, Math.min(100, (xpNow / xpMax) * 100))}%`;
+    this.elXpVal.textContent = `${xpNow}/${xpMax}`;
+
+    this.btnOpenInventory.textContent = `${UI_TEXT_ID.BTN_INVENTORY} (${usedSlots}/${gameState.inventory.capacity})`;
 
     if (p.dodgeCooldownMs > 0 || p.stamina < GAME_CONFIG.DODGE_STAMINA_COST) {
       this.btnDodge.classList.add('on-cooldown');
@@ -186,7 +276,37 @@ export class HudView {
       this.btnDodge.classList.remove('on-cooldown');
     }
 
-    if (p.nearbyTarget) {
+    const bm = gameState.base?.buildMode;
+    if (this.btnOpenBuild) {
+      this.btnOpenBuild.classList.toggle('active', Boolean(bm?.active));
+    }
+
+    this.btnAction.classList.remove('has-target', 'has-combat-target', 'has-structure-target');
+    if (bm?.active) {
+      this.btnAction.textContent = UI_TEXT_ID.BUILD_PLACE_BTN;
+      if (bm.isValid) {
+        this.btnAction.classList.add('has-structure-target');
+      }
+    } else if (p.nearbyEnemy) {
+      this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_ATTACK;
+      this.btnAction.classList.add('has-combat-target');
+    } else if (p.nearbyStructure) {
+      const s = p.nearbyStructure;
+      if (s.category === 'door') {
+        this.btnAction.textContent = s.isOpen
+          ? UI_TEXT_ID.BTN_INTERACT_DOOR_CLOSE
+          : UI_TEXT_ID.BTN_INTERACT_DOOR_OPEN;
+      } else if (s.category === 'storage') {
+        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_CHEST;
+      } else if (s.stationType === 'furnace') {
+        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_FURNACE;
+      } else if (s.stationType === 'workbench') {
+        this.btnAction.textContent = UI_TEXT_ID.BTN_INTERACT_WORKBENCH;
+      } else {
+        this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_DEFAULT;
+      }
+      this.btnAction.classList.add('has-structure-target');
+    } else if (p.nearbyTarget) {
       const actionMap = {
         chop: UI_TEXT_ID.BTN_ACTION_CHOP,
         mine: UI_TEXT_ID.BTN_ACTION_MINE,
@@ -195,8 +315,35 @@ export class HudView {
       this.btnAction.textContent = actionMap[p.nearbyTarget.actionType] || UI_TEXT_ID.BTN_ACTION_DEFAULT;
       this.btnAction.classList.add('has-target');
     } else {
-      this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_DEFAULT;
-      this.btnAction.classList.remove('has-target');
+      this.btnAction.textContent = UI_TEXT_ID.BTN_ACTION_ATTACK;
+    }
+
+    this._syncQuickSlots(gameState.inventory.items);
+  }
+
+  _syncQuickSlots(items) {
+    const consumables = items.filter(
+      (it) => it.containerId === 'player_bag' && it.itemType === 'consumable' && it.quantity > 0
+    );
+    const slots = [this.btnQuick1, this.btnQuick2];
+    for (let i = 0; i < slots.length; i += 1) {
+      const btn = slots[i];
+      const item = consumables[i] || null;
+      const iconEl = btn.querySelector('.quick-slot-icon');
+      const qtyEl = btn.querySelector('.quick-slot-qty');
+      if (item) {
+        btn.classList.remove('empty');
+        btn.dataset.instanceId = item.instanceId;
+        iconEl.innerHTML = getItemIconSvg(item.iconKey);
+        qtyEl.textContent = `x${item.quantity}`;
+        btn.title = `${item.nameId} (${item.quantity})`;
+      } else {
+        btn.classList.add('empty');
+        delete btn.dataset.instanceId;
+        iconEl.textContent = String(i + 1);
+        qtyEl.textContent = '';
+        btn.title = UI_TEXT_ID.QUICK_SLOT_EMPTY;
+      }
     }
   }
 
@@ -225,7 +372,6 @@ export class HudView {
       }
     }
 
-    // Player dot
     const worldSpan = GAME_CONFIG.WORLD_CHUNKS_X * GAME_CONFIG.CHUNK_PIXEL_SIZE;
     const dotX = (gameState.player.x / worldSpan) * size;
     const dotY = (gameState.player.y / worldSpan) * size;

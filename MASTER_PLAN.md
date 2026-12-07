@@ -34,7 +34,7 @@
 - **Deliverable:** `docs/TECHNICAL_ARCHITECTURE.md` & `docs/DATA_SCHEMAS.md`.
 - **Gate Persetujuan:** Disetujui pengguna.
 
-### Stage 3 — Core Engine, 3/4 Top-Down World & Movement (MVP Vertical Slice 1) [CURRENT]
+### Stage 3 — Core Engine, 3/4 Top-Down World & Movement (MVP Vertical Slice 1) [APPROVED]
 - **Tujuan:** Fondasi dapat dijalankan di browser/Redmi 10:
   - Setup Phaser 3 (Landscape, DPR cap, 30 FPS target pacing, WebGL settings).
   - Rendering 2D sprite perspektif 3/4 top-down, Y-depth sorting (`footY`), dan *occlusion fade*.
@@ -42,7 +42,7 @@
   - Pergerakan karakter (Virtual Joystick + Keyboard fallback) & *Circular Foot Collider*.
   - Pengujian: Verifikasi chunk load/unload tanpa memory leak dan stabilitas 30 FPS.
 
-### Stage 4 — Gathering, Mining/Logging Dasar, Inventory & IndexedDB
+### Stage 4 — Gathering, Mining/Logging Dasar, Inventory & IndexedDB [APPROVED]
 - **Tujuan:** Loop pengumpulan sumber daya hutan dan penyimpanan persisten:
   - Node permukaan (Serat, Berry, Herbal, Ranting) + Pohon (Kapak) & Batu/Bijih Tembaga dasar (Beliung).
   - Implementasi **Material Attributes** pada bahan terkumpul.
@@ -50,21 +50,21 @@
   - Persistensi **IndexedDB** (Player State, Inventory, Chunk Delta).
   - Pengujian: Unit test `AttributeSignatureHash` & stacking; uji save/reload IndexedDB.
 
-### Stage 5 — Attribute Inheritance, Crafting & Equipment System
+### Stage 5 — Attribute Inheritance, Crafting & Equipment System [APPROVED]
 - **Tujuan:** Implementasi mekanik inti *XD Lands-style* sesuai formula GDD v1.1:
   - Engine deterministik **Attribute Inheritance** (multi-slot, rata-rata unit per slot, peran komponen, bobot kontribusi, normalisasi bobot, pewarisan berantai, dan pewarisan trait deterministik).
   - **Crafting UI Bahasa Indonesia** (Hand Craft, Api Unggun/Tungku, Meja Kerja) dengan **Live Preview** akurat 100%.
   - **Equipment System** (Senjata Utama, Smart Tool Slots, Armor, Tas) + *derived stats recalculation*.
   - Pengujian: Unit test deterministik seluruh formula matematis & *worked example* GDD v1.1.
 
-### Stage 6 — Real-Time Combat Sederhana & Character Progression
+### Stage 6 — Real-Time Combat Sederhana & Character Progression [APPROVED]
 - **Tujuan:** Pertarungan dan progresi dasar MVP:
   - Serangan melee arc, *dodge roll* (i-frames), 1–2 musuh hutan dengan *telegraphed attack* (indikator merah tanah).
   - Object pooling untuk *floating damage text* & partikel.
   - XP, Level Up, **Well-Fed Buff** dari makanan, dan respawn aman di base (**tanpa item hilang**).
   - Pengujian: Unit test kalkulasi damage/mitigasi & uji combat pooling.
 
-### Stage 7 — Base Building (1 Homestead Base) & Integrasi Loop MVP
+### Stage 7 — Base Building (1 Homestead Base) & Integrasi Loop MVP [CURRENT]
 - **Tujuan:** Pembangunan markas persisten:
   - Mode Bangun di area Kamp Awal (Lantai Kayu, Dinding Kayu, Pintu, Peti Penyimpanan, Stasiun Craft).
   - Grid snapping 2D 3/4 top-down, validasi penempatan (hijau/merah), dan persistensi penuh ke IndexedDB.

@@ -77,8 +77,15 @@ export class EntityRenderer {
     this.playerSprite.setPosition(playerState.x, playerState.y + bobY);
     this.playerSprite.setDepth(playerState.y); // Y-depth sorting by footY
 
-    if (playerState.nearbyTarget) {
-      this.targetRing.setPosition(playerState.nearbyTarget.x, playerState.nearbyTarget.y + 2);
+    const activeTarget = playerState.nearbyEnemy || playerState.nearbyStructure || playerState.nearbyTarget;
+    if (activeTarget) {
+      this.targetRing.setPosition(activeTarget.x, activeTarget.y + 2);
+      const tint = playerState.nearbyEnemy
+        ? 0xf87171
+        : playerState.nearbyStructure
+        ? 0x34d399
+        : 0xfbbf24;
+      this.targetRing.setTint(tint);
       this.targetRing.setVisible(true);
     } else {
       this.targetRing.setVisible(false);

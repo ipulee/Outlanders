@@ -1,5 +1,6 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { createSeededRng, distanceSq, hash2D } from '../core/MathUtils.js';
+import { getResourceNodeDef } from '../data/entities.js';
 
 export function makeChunkKey(cx, cy) {
   return `${cx}_${cy}`;
@@ -34,7 +35,22 @@ export class WorldChunkSystem {
     return 'outland_woods';
   }
 
-  generateChunkData(cx, cy) {
+  recordDepletedNode(chunk, propId, respawnAt) {
+    let delta = this.state.world.chunkDeltas.get(chunk.key);
+    if (!delta) {
+      delta = {
+        chunkKey: chunk.key,
+        zoneId: chunk.zoneId,
+        cx: chunk.cx,
+        cy: chunk.cy,
+        depletedNodes: {},
+      };
+      this.state.world.chunkDeltas.set(chunk.key, delta);
+    }
+    delta.depletedNodes[propId] = { respawnAt };
+  }
+
+  generateChunkData(cx, cy, nowMs = Date.now()) {
     const key = makeChunkKey(cx, cy);
     const zoneId = this.getZoneId(cx, cy);
     const isBase = zoneId === 'homestead_base';
@@ -46,14 +62,12 @@ export class WorldChunkSystem {
     const rng = createSeededRng(hash2D(this.state.world.seed, cx, cy));
     const tiles = new Uint8Array(tileCount * tileCount);
 
-    // Tile codes: 0 = forest_grass, 1 = forest_grass_alt, 2 = dirt_path, 3 = camp_ground
     for (let ty = 0; ty < tileCount; ty += 1) {
       for (let tx = 0; tx < tileCount; tx += 1) {
         const idx = ty * tileCount + tx;
         if (isBase) {
           const inCampPad = tx >= 4 && tx <= 11 && ty >= 4 && ty <= 11;
-          const onCrossPath =
-            (tx >= 7 && tx <= 8) || (ty >= 7 && ty <= 8);
+          const onCrossPath = (tx >= 7 && tx <= 8) || (ty >= 7 && ty <= 8);
           tiles[idx] = inCampPad ? 3 : onCrossPath ? 2 : rng() < 0.35 ? 1 : 0;
         } else {
           const onRoad =
@@ -68,20 +82,47 @@ export class WorldChunkSystem {
       }
     }
 
+    const delta = this.state.world.chunkDeltas.get(key);
+    if (delta && delta.depletedNodes) {
+      for (const [nodeId, info] of Object.entries(delta.depletedNodes)) {
+        if (info.respawnAt <= nowMs) {
+          delete delta.depletedNodes[nodeId];
+        }
+      }
+    }
+
+    const isDepleted = (id) => Boolean(delta?.depletedNodes?.[id]);
     const props = [];
     const centerCampX = originX + GAME_CONFIG.CHUNK_PIXEL_SIZE * 0.5;
     const centerCampY = originY + GAME_CONFIG.CHUNK_PIXEL_SIZE * 0.5;
 
     if (isBase) {
-      // Campfire & perimeter marker rocks cleanly outside center spawn pad
       props.push({
         id: `prop_${key}_campfire`,
         chunkKey: key,
         kind: 'camp_hearth',
+        category: 'station',
+        stationType: 'furnace',
         spriteKey: 'prop_campfire',
         x: centerCampX + 96,
         y: centerCampY - 56,
         radius: 18,
+        solid: true,
+        isTallOccluder: false,
+        occluderWidth: 0,
+        occluderHeight: 0,
+      });
+
+      props.push({
+        id: `prop_${key}_workbench`,
+        chunkKey: key,
+        kind: 'camp_workbench',
+        category: 'station',
+        stationType: 'workbench',
+        spriteKey: 'prop_workbench',
+        x: centerCampX - 96,
+        y: centerCampY - 56,
+        radius: 20,
         solid: true,
         isTallOccluder: false,
         occluderWidth: 0,
@@ -95,14 +136,24 @@ export class WorldChunkSystem {
         [13, 13, 'tree_pine'],
         [3, 12, 'rock_boulder'],
         [12, 3, 'bush_berry'],
+        [4, 3, 'twig_pile'],
       ];
       for (let i = 0; i < baseEdgeCoords.length; i += 1) {
         const [tx, ty, kind] = baseEdgeCoords[i];
-        props.push(this._buildProp(key, i, kind, originX + tx * tileSize + 32, originY + ty * tileSize + 32));
+        const propId = `prop_${key}_${i}`;
+        if (isDepleted(propId)) continue;
+        props.push(
+          this._buildProp(key, propId, kind, originX + tx * tileSize + 32, originY + ty * tileSize + 32)
+        );
       }
     } else {
-      // Forest Outskirts deterministic resource layout (trees, rocks, berry bushes)
-      const targetPropCount = 26 + Math.floor(rng() * 10);
+      const isOuterForest =
+        cx <= 0 ||
+        cy <= 0 ||
+        cx >= GAME_CONFIG.WORLD_CHUNKS_X - 1 ||
+        cy >= GAME_CONFIG.WORLD_CHUNKS_Y - 1;
+
+      const targetPropCount = 28 + Math.floor(rng() * 10);
       let attempts = 0;
       let created = 0;
 
@@ -111,14 +162,14 @@ export class WorldChunkSystem {
         const tx = Math.floor(rng() * tileCount);
         const ty = Math.floor(rng() * tileCount);
         const tileCode = tiles[ty * tileCount + tx];
-        if (tileCode === 2) continue; // keep dirt path walkable
+        if (tileCode === 2) continue;
 
         const px = originX + tx * tileSize + 18 + rng() * 28;
         const py = originY + ty * tileSize + 18 + rng() * 28;
 
         let overlaps = false;
         for (let j = 0; j < props.length; j += 1) {
-          if (distanceSq(px, py, props[j].x, props[j].y) < 58 * 58) {
+          if (distanceSq(px, py, props[j].x, props[j].y) < 56 * 56) {
             overlaps = true;
             break;
           }
@@ -127,12 +178,18 @@ export class WorldChunkSystem {
 
         const roll = rng();
         let kind = 'tree_pine';
-        if (roll > 0.84) kind = 'rock_copper';
-        else if (roll > 0.68) kind = 'rock_boulder';
-        else if (roll > 0.52) kind = 'bush_berry';
+        if (isOuterForest && roll > 0.90) kind = 'tree_hardwood';
+        else if (roll > 0.80) kind = 'rock_copper';
+        else if (roll > 0.65) kind = 'rock_boulder';
+        else if (roll > 0.50) kind = 'bush_berry';
+        else if (roll > 0.39) kind = 'herb_patch';
+        else if (roll > 0.30) kind = 'twig_pile';
 
-        props.push(this._buildProp(key, created, kind, px, py));
+        const propId = `prop_${key}_${created}`;
         created += 1;
+        if (isDepleted(propId)) continue;
+
+        props.push(this._buildProp(key, propId, kind, px, py));
       }
     }
 
@@ -148,72 +205,85 @@ export class WorldChunkSystem {
     };
   }
 
-  _buildProp(chunkKey, index, kind, x, y) {
-    if (kind === 'tree_pine') {
+  _buildProp(chunkKey, id, kind, x, y) {
+    const def = getResourceNodeDef(kind);
+    if (!def) {
       return {
-        id: `prop_${chunkKey}_${index}`,
+        id,
         chunkKey,
         kind,
-        actionType: 'chop',
-        spriteKey: 'prop_pine_tree',
-        x,
-        y,
-        radius: 17,
-        solid: true,
-        isTallOccluder: true,
-        occluderWidth: 74,
-        occluderHeight: 112,
-      };
-    }
-    if (kind === 'rock_copper') {
-      return {
-        id: `prop_${chunkKey}_${index}`,
-        chunkKey,
-        kind,
-        actionType: 'mine',
-        spriteKey: 'prop_copper_rock',
-        x,
-        y,
-        radius: 20,
-        solid: true,
-        isTallOccluder: false,
-        occluderWidth: 0,
-        occluderHeight: 0,
-      };
-    }
-    if (kind === 'rock_boulder') {
-      return {
-        id: `prop_${chunkKey}_${index}`,
-        chunkKey,
-        kind,
-        actionType: 'mine',
+        actionType: null,
         spriteKey: 'prop_stone_rock',
         x,
         y,
-        radius: 19,
+        radius: 18,
         solid: true,
         isTallOccluder: false,
         occluderWidth: 0,
         occluderHeight: 0,
       };
     }
+
     return {
-      id: `prop_${chunkKey}_${index}`,
+      id,
       chunkKey,
-      kind: 'bush_berry',
-      actionType: 'gather',
-      spriteKey: 'prop_berry_bush',
+      kind,
+      actionType: def.actionType,
+      spriteKey: def.spriteKey,
       x,
       y,
-      radius: 14,
-      solid: false,
-      isTallOccluder: false,
-      occluderWidth: 0,
-      occluderHeight: 0,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      radius: def.colliderRadius,
+      solid: def.solid,
+      isTallOccluder: def.isTallOccluder,
+      occluderWidth: def.occluderWidth,
+      occluderHeight: def.occluderHeight,
     };
   }
 
-  syncActiveWindow(force = false) {
+  processRespawns(nowMs = Date.now()) {
+    const respawned = [];
+    for (const [chunkKey, delta] of this.state.world.chunkDeltas.entries()) {
+      if (!delta || !delta.depletedNodes) continue;
+      const expiredIds = [];
+      for (const [nodeId, info] of Object.entries(delta.depletedNodes)) {
+        if (info.respawnAt <= nowMs) {
+          expiredIds.push(nodeId);
+        }
+      }
+      if (expiredIds.length === 0) continue;
+
+      for (let i = 0; i < expiredIds.length; i += 1) {
+        delete delta.depletedNodes[expiredIds[i]];
+      }
+      this.state.dirtyStores.worldChunks.add(chunkKey);
+
+      const activeChunk = this.state.world.activeChunks.get(chunkKey);
+      if (activeChunk) {
+        const freshChunk = this.generateChunkData(activeChunk.cx, activeChunk.cy, nowMs);
+        for (let i = 0; i < expiredIds.length; i += 1) {
+          const targetId = expiredIds[i];
+          if (activeChunk.props.some((p) => p.id === targetId)) continue;
+          const freshProp = freshChunk.props.find((p) => p.id === targetId);
+          if (freshProp) {
+            activeChunk.props.push(freshProp);
+            this.spatialGrid.insert(freshProp);
+            respawned.push({ chunkKey, prop: freshProp });
+          }
+        }
+      }
+    }
+
+    if (respawned.length > 0) {
+      this.eventBus.emit('NODES_RESPAWNED', respawned);
+    }
+    return respawned;
+  }
+
+  syncActiveWindow(force = false, nowMs = Date.now()) {
+    this.processRespawns(nowMs);
+
     const { x, y } = this.state.player;
     const { cx, cy } = worldToChunkCoords(x, y);
     const prevCx = this.state.player.currentChunkX;
@@ -264,7 +334,7 @@ export class WorldChunkSystem {
         if (!this.isChunkInBounds(ncx, ncy)) continue;
         const key = makeChunkKey(ncx, ncy);
         if (!this.state.world.activeChunks.has(key)) {
-          const chunk = this.generateChunkData(ncx, ncy);
+          const chunk = this.generateChunkData(ncx, ncy, nowMs);
           this.state.world.activeChunks.set(key, chunk);
           for (let i = 0; i < chunk.props.length; i += 1) {
             this.spatialGrid.insert(chunk.props[i]);

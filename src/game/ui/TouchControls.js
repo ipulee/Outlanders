@@ -1,12 +1,32 @@
 export class TouchControls {
-  constructor({ joystickZone, joystickBase, joystickKnob, btnDodge, btnAction, dispatcher, getState }) {
+  constructor({
+    joystickZone,
+    joystickBase,
+    joystickKnob,
+    btnDodge,
+    btnAction,
+    btnQuick1,
+    btnQuick2,
+    dispatcher,
+    getState,
+    onToggleInventory,
+    onToggleCrafting,
+    onToggleEquipment,
+    onToggleBuildMode,
+  }) {
     this.joystickZone = joystickZone;
     this.joystickBase = joystickBase;
     this.joystickKnob = joystickKnob;
     this.btnDodge = btnDodge;
     this.btnAction = btnAction;
+    this.btnQuick1 = btnQuick1;
+    this.btnQuick2 = btnQuick2;
     this.dispatcher = dispatcher;
     this.getState = getState;
+    this.onToggleInventory = onToggleInventory;
+    this.onToggleCrafting = onToggleCrafting;
+    this.onToggleEquipment = onToggleEquipment;
+    this.onToggleBuildMode = onToggleBuildMode;
 
     this._activePointerId = null;
     this._originX = 0;
@@ -38,6 +58,19 @@ export class TouchControls {
       e.preventDefault();
       this.dispatcher.dispatch('TRIGGER_ACTION');
     });
+
+    if (this.btnQuick1) {
+      this.btnQuick1.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 0 });
+      });
+    }
+    if (this.btnQuick2) {
+      this.btnQuick2.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 1 });
+      });
+    }
 
     window.addEventListener('keydown', (e) => this._onKeyChange(e, true));
     window.addEventListener('keyup', (e) => this._onKeyChange(e, false));
@@ -132,6 +165,26 @@ export class TouchControls {
       this.dispatcher.dispatch('TRIGGER_ACTION');
     } else if (isDown && (code === 'ShiftLeft' || code === 'ShiftRight')) {
       this.dispatcher.dispatch('TRIGGER_DODGE');
+    } else if (isDown && (code === 'KeyI' || code === 'Tab')) {
+      e.preventDefault();
+      if (this.onToggleInventory) this.onToggleInventory();
+    } else if (isDown && code === 'KeyC') {
+      e.preventDefault();
+      if (this.onToggleCrafting) this.onToggleCrafting();
+    } else if (isDown && code === 'KeyP') {
+      e.preventDefault();
+      if (this.onToggleEquipment) this.onToggleEquipment();
+    } else if (isDown && code === 'KeyB') {
+      e.preventDefault();
+      if (this.onToggleBuildMode) this.onToggleBuildMode();
+    } else if (isDown && code === 'Escape') {
+      if (this.getState()?.base?.buildMode?.active && this.onToggleBuildMode) {
+        this.onToggleBuildMode(false);
+      }
+    } else if (isDown && code === 'Digit1') {
+      this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 0 });
+    } else if (isDown && code === 'Digit2') {
+      this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 1 });
     }
 
     if (changed && this._activePointerId === null) {
