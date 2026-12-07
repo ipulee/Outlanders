@@ -1,7 +1,7 @@
 # PROJECT STATE
 
-> **Terakhir Diperbarui:** Stage 8 (Mobile Performance Pass & Verifikasi Redmi 10)  
-> **Stage Aktif:** Stage 8 — Mobile Performance Pass & Verifikasi Redmi 10 (30 FPS) (Selesai — Menunggu Review & Persetujuan Pengguna)  
+> **Terakhir Diperbarui:** Stage 8 (Mobile Performance Pass & Verifikasi Redmi 10 — Disetujui)  
+> **Stage Aktif:** Seluruh Tahap MVP (Stage 1–8) Selesai & Disetujui (Menunggu Arahan Pengguna untuk Fase Pasca-MVP)  
 > **Status Kode:** Seluruh fitur MVP Stage 1–7 aktif, ditambah optimasi Stage 8: penghapusan DOM/SVG thrashing HUD saat buff *Kenyang* (`UIManager`, `HudView`), penghapusan `backdrop-filter` mahal untuk GPU Mali-G52 dan penambahan `@media` viewport landscape Redmi 10 (`gameUi.css`), kamera culling `EnemyRenderer` & `BaseRenderer`, caching state tint/alpha renderer (`EntityRenderer`, `EnemyRenderer`), eliminasi alokasi array per-tick di `EnemyAISystem` & `ChunkRenderer`, serta dokumentasi `docs/MOBILE_PERFORMANCE_REPORT.md` & unit test `tests/performance_audit.test.js`.
 
 ---
@@ -17,7 +17,7 @@
 | Stage 5 | Attribute Inheritance, Crafting & Equipment | **Disetujui** | 15/15 unit test lulus & fix Phaser 4 WebGL `CanvasTexture` |
 | Stage 6 | Real-Time Combat Sederhana & Progression | **Disetujui** | 20/20 unit test lulus |
 | Stage 7 | Base Building (1 Base) & Loop MVP | **Disetujui** | 24/24 unit test lulus (termasuk Stabilization Patch Stage 6–7) |
-| Stage 8 | Mobile Optimization & Redmi 10 (30 FPS) Verification | **Selesai (Menunggu Persetujuan)** | Audit atlas/pool/GC/DOM/CSS selesai; panduan uji fisik Redmi 10 tersedia di `docs/MOBILE_PERFORMANCE_REPORT.md` |
+| Stage 8 | Mobile Optimization & Redmi 10 (30 FPS) Verification | **Disetujui** | 29/29 unit test lulus; audit atlas/pool/GC/DOM/CSS selesai; panduan uji fisik Redmi 10 tersedia di `docs/MOBILE_PERFORMANCE_REPORT.md` |
 
 ---
 

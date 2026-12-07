@@ -70,7 +70,7 @@
   - Grid snapping 2D 3/4 top-down, validasi penempatan (hijau/merah), dan persistensi penuh ke IndexedDB.
   - Pengujian: Uji validasi bangunan, collision dinding/pintu, dan save/load isi Peti Penyimpanan.
 
-### Stage 8 — Mobile Performance Pass & Verifikasi Redmi 10 (30 FPS) [CURRENT]
+### Stage 8 — Mobile Performance Pass & Verifikasi Redmi 10 (30 FPS) [APPROVED]
 - **Tujuan:** Audit performa sebelum prototype MVP dinyatakan selesai:
   - Optimasi Texture Atlas (<= 2048×2048), audit Object Pooling, GC spikes, dan RAM footprint.
   - Pengujian penuh seluruh alur MVP pada viewport landscape & panduan verifikasi perangkat Redmi 10 Android 13 pada target **30 FPS stabil**.
