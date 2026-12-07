@@ -159,10 +159,15 @@ export class EquipmentSystem {
 
     this.state.inventory.capacity = BASE_BAG_CAPACITY + extraSlots;
 
+    const weaponSubtype = weapon?.weaponSubtype || weapon?.derivedStats?.weaponSubtype || null;
+    const rangePx = weapon?.rangePx || weapon?.derivedStats?.rangePx || null;
+
     const derivedStats = {
       attackDamage,
       attackSpeed: round2(attackSpeed),
       critChancePct: round2(critChancePct),
+      weaponSubtype,
+      rangePx,
       defense,
       bonusMaxHp,
       moveSpeedBonusPct: round2(moveSpeedBonusPct),

@@ -1,6 +1,7 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { UI_TEXT_ID } from '../data/i18n_id.js';
 import { getItemIconSvg } from './ItemIcons.js';
+import { bindSafeBackdropClose } from './modalUtils.js';
 
 export class HudView {
   constructor(rootEl, dispatcher) {
@@ -8,6 +9,7 @@ export class HudView {
     this.dispatcher = dispatcher;
     this._toastTimer = null;
     this._confirmReset = false;
+    this._settingsOpenedAtMs = 0;
     this._hudCache = {
       zoneText: null,
       levelText: null,
@@ -24,6 +26,9 @@ export class HudView {
       buildActive: null,
       actionText: null,
       actionClass: null,
+      secondarySig: '',
+      floatingMenuSig: '',
+      floatingMenuPos: '',
     };
     this._quickSlotCache = [
       { key: null, qty: null, instanceId: null },
@@ -92,11 +97,16 @@ export class HudView {
             </button>
           </div>
           <button type="button" class="btn-dodge" id="btn-dodge">${UI_TEXT_ID.BTN_DODGE}</button>
-          <button type="button" class="btn-primary-action" id="btn-action">${UI_TEXT_ID.BTN_ACTION_DEFAULT}</button>
+          <div class="primary-action-wrap">
+            <div class="secondary-actions-arc" id="secondary-actions" aria-label="Aksi Tambahan"></div>
+            <button type="button" class="btn-primary-action" id="btn-action">${UI_TEXT_ID.BTN_ACTION_DEFAULT}</button>
+          </div>
         </div>
       </div>
 
       <div class="hud-toast" id="hud-toast" role="status" aria-live="polite"></div>
+
+      <div class="floating-node-menu" id="floating-node-menu" aria-hidden="true"></div>
 
       <div class="build-toolbar" id="build-toolbar" aria-hidden="true"></div>
 
@@ -172,12 +182,14 @@ export class HudView {
       },
     ];
     this.btnDodge = this.rootEl.querySelector('#btn-dodge');
+    this.elSecondaryActions = this.rootEl.querySelector('#secondary-actions');
     this.btnAction = this.rootEl.querySelector('#btn-action');
     this.btnOpenInventory = this.rootEl.querySelector('#btn-open-inventory');
     this.btnOpenCrafting = this.rootEl.querySelector('#btn-open-crafting');
     this.btnOpenEquipment = this.rootEl.querySelector('#btn-open-equipment');
     this.btnOpenBuild = this.rootEl.querySelector('#btn-open-build');
     this.elToast = this.rootEl.querySelector('#hud-toast');
+    this.elFloatingNodeMenu = this.rootEl.querySelector('#floating-node-menu');
     this.buildToolbarEl = this.rootEl.querySelector('#build-toolbar');
 
     this.inventoryModalBackdrop = this.rootEl.querySelector('#inventory-modal');
@@ -196,17 +208,26 @@ export class HudView {
   }
 
   _bindModalEvents() {
-    this.btnOpenSettings.addEventListener('click', () => {
+    this.btnOpenSettings.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       this._confirmReset = false;
+      this._settingsOpenedAtMs = Date.now();
       this.btnResetSave.textContent = UI_TEXT_ID.BTN_RESET_SAVE;
       this.settingsModal.classList.add('open');
       this.settingsModal.setAttribute('aria-hidden', 'false');
     });
 
-    this.btnCloseSettings.addEventListener('click', () => this.closeSettings());
-    this.settingsModal.addEventListener('click', (e) => {
-      if (e.target === this.settingsModal) this.closeSettings();
+    this.btnCloseSettings.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeSettings();
     });
+    bindSafeBackdropClose(
+      this.settingsModal,
+      () => this._settingsOpenedAtMs,
+      () => this.closeSettings()
+    );
 
     this.btnFps30.addEventListener('click', () => {
       this.dispatcher.dispatch('SET_TARGET_FPS', { fps: 30 });
@@ -276,7 +297,13 @@ export class HudView {
     const p = gameState.player;
     const c = this._hudCache;
 
-    const zoneText = p.zoneId === 'homestead_base' ? UI_TEXT_ID.ZONE_BASE : UI_TEXT_ID.ZONE_FOREST;
+    const zoneMap = {
+      homestead_base: UI_TEXT_ID.ZONE_BASE,
+      outland_woods: UI_TEXT_ID.ZONE_FOREST,
+      deep_forest: UI_TEXT_ID.ZONE_DEEP_FOREST,
+      iron_hills: UI_TEXT_ID.ZONE_IRON_HILLS,
+    };
+    const zoneText = zoneMap[p.zoneId] || UI_TEXT_ID.ZONE_FOREST;
     if (c.zoneText !== zoneText) {
       c.zoneText = zoneText;
       this.elZoneTitle.textContent = zoneText;
@@ -364,15 +391,20 @@ export class HudView {
       this.btnOpenBuild.classList.toggle('active', buildActive);
     }
 
-    let nextActionText = UI_TEXT_ID.BTN_ACTION_ATTACK;
+    const defaultAttackLabel =
+      p.derivedStats?.weaponSubtype === 'ranged'
+        ? UI_TEXT_ID.BTN_ACTION_SHOOT
+        : UI_TEXT_ID.BTN_ACTION_ATTACK;
+    let nextActionText = defaultAttackLabel;
     let nextActionClass = '';
+    let secActions = [];
     if (bm?.active) {
       nextActionText = UI_TEXT_ID.BUILD_PLACE_BTN;
       if (bm.isValid) {
         nextActionClass = 'has-structure-target';
       }
     } else if (p.nearbyEnemy) {
-      nextActionText = UI_TEXT_ID.BTN_ACTION_ATTACK;
+      nextActionText = defaultAttackLabel;
       nextActionClass = 'has-combat-target';
     } else if (p.nearbyStructure) {
       const s = p.nearbyStructure;
@@ -382,6 +414,8 @@ export class HudView {
           : UI_TEXT_ID.BTN_INTERACT_DOOR_OPEN;
       } else if (s.category === 'storage') {
         nextActionText = UI_TEXT_ID.BTN_INTERACT_CHEST;
+      } else if (s.stationType === 'prep_table') {
+        nextActionText = UI_TEXT_ID.BTN_INTERACT_PREP_TABLE;
       } else if (s.stationType === 'furnace') {
         nextActionText = UI_TEXT_ID.BTN_INTERACT_FURNACE;
       } else if (s.stationType === 'workbench') {
@@ -396,7 +430,13 @@ export class HudView {
         mine: UI_TEXT_ID.BTN_ACTION_MINE,
         gather: UI_TEXT_ID.BTN_ACTION_GATHER,
       };
-      nextActionText = actionMap[p.nearbyTarget.actionType] || UI_TEXT_ID.BTN_ACTION_DEFAULT;
+      const nodeActions = Array.isArray(p.nearbyTarget.actions) ? p.nearbyTarget.actions : [];
+      const primaryAct = nodeActions.find((a) => a.isPrimary);
+      secActions = nodeActions.filter((a) => !a.isPrimary && a.remaining > 0);
+      nextActionText =
+        (primaryAct && primaryAct.labelId) ||
+        actionMap[p.nearbyTarget.actionType] ||
+        UI_TEXT_ID.BTN_ACTION_DEFAULT;
       nextActionClass = 'has-target';
     }
 
@@ -412,7 +452,123 @@ export class HudView {
       this.btnAction.textContent = nextActionText;
     }
 
+    const nextSecondarySig =
+      secActions.length > 0
+        ? secActions.map((a) => `${a.id}:${a.remaining}`).join('|')
+        : '';
+    if (this.elSecondaryActions && c.secondarySig !== nextSecondarySig) {
+      c.secondarySig = nextSecondarySig;
+      if (!nextSecondarySig) {
+        this.elSecondaryActions.innerHTML = '';
+        this.elSecondaryActions.classList.remove('open');
+      } else {
+        const iconMap = {
+          gather_branch: 'icon_branch',
+          gather_leaf: 'icon_leaf',
+          gather_pebble: 'icon_flint',
+        };
+        const shortLabelMap = {
+          gather_branch: 'Ranting',
+          gather_leaf: 'Daun',
+          gather_pebble: 'Serpihan',
+        };
+        this.elSecondaryActions.innerHTML = secActions
+          .map(
+            (act) => `
+            <button type="button" class="btn-secondary-action" data-action-id="${act.id}" title="${act.labelId}">
+              <span class="sec-action-icon">${getItemIconSvg(iconMap[act.id] || 'icon_stone')}</span>
+              <span class="sec-action-label">${shortLabelMap[act.id] || act.labelId}</span>
+              <span class="sec-action-charges">${act.remaining}</span>
+            </button>`
+          )
+          .join('');
+        this.elSecondaryActions.classList.add('open');
+      }
+    }
+
     this._syncQuickSlots(gameState.inventory.items);
+    this._syncFloatingNodeMenu(gameState.uiFlags?.floatingNodeMenu || null);
+  }
+
+  _syncFloatingNodeMenu(menu) {
+    if (!this.elFloatingNodeMenu) return;
+    const c = this._hudCache;
+    const actions = menu && Array.isArray(menu.actions) ? menu.actions : [];
+    const nextSig =
+      menu && actions.length > 0
+        ? `${menu.propId}|${menu.title || ''}|${actions
+            .map((a) => `${a.id}:${a.remaining ?? 'p'}`)
+            .join(',')}`
+        : '';
+
+    if (c.floatingMenuSig === nextSig) return;
+    c.floatingMenuSig = nextSig;
+
+    if (!nextSig) {
+      this.elFloatingNodeMenu.classList.remove('open');
+      this.elFloatingNodeMenu.setAttribute('aria-hidden', 'true');
+      this.elFloatingNodeMenu.innerHTML = '';
+      c.floatingMenuPos = '';
+      return;
+    }
+
+    const iconMap = {
+      chop_trunk: 'icon_axe',
+      mine_core: 'icon_pickaxe',
+      gather_branch: 'icon_branch',
+      gather_leaf: 'icon_leaf',
+      gather_pebble: 'icon_flint',
+    };
+    const fallbackByType = {
+      chop: 'icon_axe',
+      mine: 'icon_pickaxe',
+      gather: 'icon_herb',
+    };
+
+    const buttonsHtml = actions
+      .map((act) => {
+        const iconKey = iconMap[act.id] || fallbackByType[act.actionType] || 'icon_stone';
+        const label =
+          act.labelId ||
+          (act.actionType === 'chop'
+            ? UI_TEXT_ID.BTN_ACTION_CHOP
+            : act.actionType === 'mine'
+            ? UI_TEXT_ID.BTN_ACTION_MINE
+            : UI_TEXT_ID.BTN_ACTION_GATHER);
+        const chargesHtml =
+          !act.isPrimary && typeof act.remaining === 'number'
+            ? `<span class="floating-menu-charges">${act.remaining}</span>`
+            : '';
+        return `
+          <button type="button" class="floating-menu-btn${act.isPrimary ? ' primary' : ''}" data-action-id="${act.id}">
+            <span class="floating-menu-icon">${getItemIconSvg(iconKey)}</span>
+            <span class="floating-menu-label">${label}</span>
+            ${chargesHtml}
+          </button>
+        `;
+      })
+      .join('');
+
+    this.elFloatingNodeMenu.innerHTML = `
+      <div class="floating-menu-head">${menu.title || 'Sumber Daya'}</div>
+      <div class="floating-menu-actions">${buttonsHtml}</div>
+    `;
+    c.floatingMenuPos = '';
+    this.elFloatingNodeMenu.classList.add('open');
+    this.elFloatingNodeMenu.setAttribute('aria-hidden', 'false');
+  }
+
+  updateFloatingMenuPosition(screenX, screenY) {
+    if (!this.elFloatingNodeMenu || !this._hudCache.floatingMenuSig) return;
+    const vw = (typeof window !== 'undefined' ? window.innerWidth : 800) || 800;
+    const vh = (typeof window !== 'undefined' ? window.innerHeight : 420) || 420;
+    const clampedX = Math.round(Math.max(96, Math.min(vw - 96, screenX)));
+    const clampedY = Math.round(Math.max(84, Math.min(vh - 20, screenY)));
+    const posKey = `${clampedX},${clampedY}`;
+    if (this._hudCache.floatingMenuPos !== posKey) {
+      this._hudCache.floatingMenuPos = posKey;
+      this.elFloatingNodeMenu.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -100%)`;
+    }
   }
 
   _syncQuickSlots(items) {
@@ -481,12 +637,25 @@ export class HudView {
     for (let cy = 0; cy < GAME_CONFIG.WORLD_CHUNKS_Y; cy += 1) {
       for (let cx = 0; cx < GAME_CONFIG.WORLD_CHUNKS_X; cx += 1) {
         const isBase = cx === GAME_CONFIG.BASE_CHUNK_X && cy === GAME_CONFIG.BASE_CHUNK_Y;
+        const cheb = Math.max(
+          Math.abs(cx - GAME_CONFIG.BASE_CHUNK_X),
+          Math.abs(cy - GAME_CONFIG.BASE_CHUNK_Y)
+        );
+        const isIronHills =
+          !isBase &&
+          cheb > 1 &&
+          (cy === 0 || (cx === GAME_CONFIG.WORLD_CHUNKS_X - 1 && cy < GAME_CONFIG.WORLD_CHUNKS_Y - 1));
+        const isDeepForest = !isBase && cheb > 1 && !isIronHills;
         const isActive =
           Math.abs(cx - gameState.player.currentChunkX) <= 1 &&
           Math.abs(cy - gameState.player.currentChunkY) <= 1;
 
         if (isBase) {
           ctx.fillStyle = '#1f5e42';
+        } else if (isIronHills) {
+          ctx.fillStyle = isActive ? '#6b5e4c' : '#473e33';
+        } else if (isDeepForest) {
+          ctx.fillStyle = isActive ? '#1b472c' : '#132c1d';
         } else if (isActive) {
           ctx.fillStyle = '#325238';
         } else {

@@ -5,6 +5,8 @@ export class TouchControls {
     joystickKnob,
     btnDodge,
     btnAction,
+    secondaryActionsEl,
+    floatingMenuEl,
     btnQuick1,
     btnQuick2,
     dispatcher,
@@ -19,6 +21,8 @@ export class TouchControls {
     this.joystickKnob = joystickKnob;
     this.btnDodge = btnDodge;
     this.btnAction = btnAction;
+    this.secondaryActionsEl = secondaryActionsEl || null;
+    this.floatingMenuEl = floatingMenuEl || null;
     this.btnQuick1 = btnQuick1;
     this.btnQuick2 = btnQuick2;
     this.dispatcher = dispatcher;
@@ -29,6 +33,14 @@ export class TouchControls {
     this.onToggleBuildMode = onToggleBuildMode;
 
     this._activePointerId = null;
+    this._actionPointerId = null;
+    this._lastActionPointerUpAt = 0;
+    this._secondaryPointerId = null;
+    this._secondaryActionId = null;
+    this._lastSecondaryPointerUpAt = 0;
+    this._floatingPointerId = null;
+    this._floatingActionId = null;
+    this._lastFloatingPointerUpAt = 0;
     this._originX = 0;
     this._originY = 0;
     this._maxRadius = 40;
@@ -51,24 +63,159 @@ export class TouchControls {
 
     this.btnDodge.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      e.stopPropagation();
       this.dispatcher.dispatch('TRIGGER_DODGE');
+    });
+    this.btnDodge.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    this.btnDodge.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
     });
 
     this.btnAction.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      this.dispatcher.dispatch('TRIGGER_ACTION');
+      e.stopPropagation();
+      this._actionPointerId = e.pointerId ?? 'mouse';
     });
+    this.btnAction.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = e.pointerId ?? 'mouse';
+      if (this._actionPointerId === null || this._actionPointerId === pid) {
+        this._actionPointerId = null;
+        this._lastActionPointerUpAt = Date.now();
+        this.dispatcher.dispatch('TRIGGER_ACTION');
+      }
+    });
+    this.btnAction.addEventListener('pointercancel', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._actionPointerId = null;
+    });
+    this.btnAction.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (Date.now() - this._lastActionPointerUpAt > 400) {
+        this.dispatcher.dispatch('TRIGGER_ACTION');
+      }
+    });
+
+    if (this.secondaryActionsEl) {
+      this.secondaryActionsEl.addEventListener('pointerdown', (e) => {
+        const btn = e.target?.closest?.('.btn-secondary-action');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this._secondaryPointerId = e.pointerId ?? 'mouse';
+        this._secondaryActionId = btn.dataset?.actionId || null;
+      });
+      this.secondaryActionsEl.addEventListener('pointerup', (e) => {
+        const btn = e.target?.closest?.('.btn-secondary-action');
+        const actId = btn?.dataset?.actionId || this._secondaryActionId;
+        if (!actId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const pid = e.pointerId ?? 'mouse';
+        if (this._secondaryPointerId === null || this._secondaryPointerId === pid) {
+          this._secondaryPointerId = null;
+          this._secondaryActionId = null;
+          this._lastSecondaryPointerUpAt = Date.now();
+          this.dispatcher.dispatch('TRIGGER_ACTION', { actionId: actId });
+        }
+      });
+      this.secondaryActionsEl.addEventListener('pointercancel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._secondaryPointerId = null;
+        this._secondaryActionId = null;
+      });
+      this.secondaryActionsEl.addEventListener('click', (e) => {
+        const btn = e.target?.closest?.('.btn-secondary-action');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const actId = btn.dataset?.actionId;
+        if (actId && Date.now() - this._lastSecondaryPointerUpAt > 400) {
+          this.dispatcher.dispatch('TRIGGER_ACTION', { actionId: actId });
+        }
+      });
+    }
+
+    if (this.floatingMenuEl) {
+      this.floatingMenuEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = e.target?.closest?.('.floating-menu-btn');
+        if (!btn) return;
+        this._floatingPointerId = e.pointerId ?? 'mouse';
+        this._floatingActionId = btn.dataset?.actionId || null;
+      });
+      this.floatingMenuEl.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = e.target?.closest?.('.floating-menu-btn');
+        const actId = btn?.dataset?.actionId || this._floatingActionId;
+        if (!actId) {
+          this._floatingPointerId = null;
+          this._floatingActionId = null;
+          return;
+        }
+        const pid = e.pointerId ?? 'mouse';
+        if (this._floatingPointerId === null || this._floatingPointerId === pid) {
+          this._floatingPointerId = null;
+          this._floatingActionId = null;
+          this._lastFloatingPointerUpAt = Date.now();
+          this.dispatcher.dispatch('EXECUTE_FLOATING_ACTION', { actionId: actId });
+        }
+      });
+      this.floatingMenuEl.addEventListener('pointercancel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._floatingPointerId = null;
+        this._floatingActionId = null;
+      });
+      this.floatingMenuEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const btn = e.target?.closest?.('.floating-menu-btn');
+        const actId = btn?.dataset?.actionId;
+        if (actId && Date.now() - this._lastFloatingPointerUpAt > 400) {
+          this.dispatcher.dispatch('EXECUTE_FLOATING_ACTION', { actionId: actId });
+        }
+      });
+    }
 
     if (this.btnQuick1) {
       this.btnQuick1.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 0 });
+      });
+      this.btnQuick1.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      this.btnQuick1.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
       });
     }
     if (this.btnQuick2) {
       this.btnQuick2.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         this.dispatcher.dispatch('USE_QUICK_CONSUMABLE', { slotIndex: 1 });
+      });
+      this.btnQuick2.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      this.btnQuick2.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
       });
     }
 
@@ -196,6 +343,7 @@ export class TouchControls {
 
   _resetAllInputs() {
     this._activePointerId = null;
+    this._actionPointerId = null;
     this._keys.up = false;
     this._keys.down = false;
     this._keys.left = false;

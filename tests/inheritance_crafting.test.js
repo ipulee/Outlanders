@@ -16,8 +16,8 @@ import {
 import { InventorySystem } from '../src/game/systems/InventorySystem.js';
 import { WorldChunkSystem } from '../src/game/systems/WorldChunkSystem.js';
 
-test('InheritanceEngine matches GDD v1.1 §6.4 2-stage Worked Example deterministically', () => {
-  // Tahap 1: Bijih Tembaga + Kayu Bakar -> Batangan Tembaga
+test('InheritanceEngine matches 4-Domain 2-stage cross-domain Worked Example deterministically', () => {
+  // Tahap 1: Bijih Tembaga (Mineral & Logam) + Kayu Lunak (Kayu & Serat) -> Batangan Tembaga
   const smeltRecipe = getRecipeById('smelt_copper_ingot');
   const ore = createMaterialInstance('mat_copper_ore', {
     quantity: 2,
@@ -30,6 +30,14 @@ test('InheritanceEngine matches GDD v1.1 §6.4 2-stage Worked Example determinis
     attributes: { kekerasan: 10, ketangguhan: 10, ketajaman: 0, kelenturan: 15, kemurnian: 20 },
   });
 
+  // Verifikasi atribut di luar domain dinolkan secara deterministik
+  assert.equal(ore.attributeDomain, 'mineral_metal');
+  assert.equal(ore.attributes.ketangguhan, 0);
+  assert.equal(ore.attributes.kelenturan, 0);
+  assert.equal(firewood.attributeDomain, 'wood_fiber');
+  assert.equal(firewood.attributes.kekerasan, 0);
+  assert.equal(firewood.attributes.kemurnian, 0);
+
   const stage1Preview = calculateCraftPreview(smeltRecipe, [
     { slotId: 'ore', selections: [{ item: ore, qty: 2 }] },
     { slotId: 'fuel', selections: [{ item: firewood, qty: 1 }] },
@@ -38,13 +46,13 @@ test('InheritanceEngine matches GDD v1.1 §6.4 2-stage Worked Example determinis
   assert.equal(stage1Preview.isReady, true);
   assert.deepEqual(stage1Preview.attributes, {
     kekerasan: 31.5,
-    ketangguhan: 20.0,
+    ketangguhan: 0,
     ketajaman: 15.0,
-    kelenturan: 5.0,
-    kemurnian: 24.0,
+    kelenturan: 0,
+    kemurnian: 20.0,
   });
 
-  // Tahap 2: Batangan Tembaga (hasil Tahap 1) + 2x Kayu Keras -> Kapak Tembaga
+  // Tahap 2: Batangan Tembaga (Mineral & Logam) + 2x Kayu Keras (Kayu & Serat) -> Kapak Tembaga
   const axeRecipe = getRecipeById('craft_copper_axe');
   const copperIngot = createMaterialInstance('mat_copper_ingot', {
     quantity: 1,
@@ -64,19 +72,20 @@ test('InheritanceEngine matches GDD v1.1 §6.4 2-stage Worked Example determinis
   ]);
 
   assert.equal(stage2Preview.isReady, true);
-  assert.equal(stage2Preview.attributes.kekerasan, 28.13);
-  assert.equal(stage2Preview.attributes.ketajaman, 13.5);
-  assert.equal(stage2Preview.attributes.ketangguhan, 23.0);
-  assert.equal(stage2Preview.attributes.kelenturan, 25.0);
+  assert.equal(stage2Preview.attributes.kekerasan, 23.63);
+  assert.equal(stage2Preview.attributes.ketajaman, 12.75);
+  assert.equal(stage2Preview.attributes.ketangguhan, 15.0);
+  assert.equal(stage2Preview.attributes.kelenturan, 24.0);
+  assert.equal(stage2Preview.attributes.kemurnian, 10.0);
 
-  assert.equal(stage2Preview.derivedStats.damage, 29);
-  assert.equal(stage2Preview.derivedStats.toolPower, 39);
-  assert.equal(stage2Preview.derivedStats.maxDurability, 108);
+  assert.equal(stage2Preview.derivedStats.damage, 27);
+  assert.equal(stage2Preview.derivedStats.toolPower, 35);
+  assert.equal(stage2Preview.derivedStats.maxDurability, 98);
   assert.equal(stage2Preview.derivedStats.attackSpeed, 1.1);
 });
 
 test('InheritanceEngine averages heterogeneous units within a slot, normalizes weights, and tie-breaks traits alphabetically', () => {
-  // Multi-unit slot averaging
+  // Multi-unit slot averaging (domain wood_fiber mempertahankan ketangguhan & kelenturan)
   const matA = createMaterialInstance('mat_softwood', {
     quantity: 1,
     attributes: { kekerasan: 10, ketangguhan: 20, ketajaman: 4, kelenturan: 20, kemurnian: 10 },
@@ -95,8 +104,9 @@ test('InheritanceEngine averages heterogeneous units within a slot, normalizes w
     { item: matB, qty: 1 },
   ]);
   assert.equal(totalQty, 2);
-  assert.equal(effectiveAttributes.kekerasan, 20);
+  assert.equal(effectiveAttributes.kekerasan, 0);
   assert.equal(effectiveAttributes.ketangguhan, 30);
+  assert.equal(effectiveAttributes.kelenturan, 25);
 
   // Weight normalization (weights 2 and 2 -> 0.5 and 0.5) + zero-sum weight -> 0
   const syntheticRecipe = {
@@ -192,11 +202,14 @@ test('CraftingSystem executes end-to-end 2-stage craft, station check, and attri
   assert.equal(ingotStacks.length, 1);
   assert.equal(ingotStacks[0].quantity, 2);
 
-  // Stage 2: Craft Kapak Tembaga using smelted ingot + hardwood
+  // Stage 2: Craft Kapak Tembaga using smelted ingot (mineral_metal) + hardwood (wood_fiber)
   const axeRes = craft.craft('craft_copper_axe');
   assert.equal(axeRes.ok, true);
   assert.equal(axeRes.craftedItem.templateId, 'tool_copper_axe');
-  assert.equal(axeRes.craftedItem.derivedStats.toolPower, 41);
+  assert.equal(axeRes.craftedItem.derivedStats.toolPower, 35);
+  assert.ok(axeRes.craftedItem.attributes.kekerasan > 0);
+  assert.ok(axeRes.craftedItem.attributes.ketangguhan > 0);
+  assert.ok(axeRes.craftedItem.attributes.kelenturan > 0);
   assert.equal(ingotStacks[0].quantity, 1); // 1 ingot consumed
 });
 
@@ -265,3 +278,201 @@ test('EquipmentSystem handles Smart Tool priority, slot swapping at full bag, de
   assert.equal(blockedUnequip.ok, false);
   assert.equal(blockedUnequip.reason, 'BAG_FULL');
 });
+
+test('Tahap 2B: 4-stage intermediate crafting chain (prep_table -> furnace 3-slot -> workbench) & cross-domain stats', () => {
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const inv = new InventorySystem(state, bus);
+  const craft = new CraftingSystem(state, inv, bus);
+
+  // Bahan mentah lintas 4 domain untuk seluruh rantai 4 tahap
+  inv.addItem(createMaterialInstance('mat_softwood', { quantity: 4, qualityTier: 1 }));
+  inv.addItem(createMaterialInstance('mat_resin', { quantity: 2, qualityTier: 1 }));
+  inv.addItem(createMaterialInstance('mat_fiber', { quantity: 4, qualityTier: 1 }));
+  inv.addItem(createMaterialInstance('mat_hide', { quantity: 4, qualityTier: 2 }));
+  inv.addItem(createMaterialInstance('mat_herb', { quantity: 2, qualityTier: 1 }));
+  inv.addItem(createMaterialInstance('mat_iron_ore', { quantity: 4, qualityTier: 2 }));
+  inv.addItem(createMaterialInstance('mat_coal', { quantity: 4, qualityTier: 2 }));
+  inv.addItem(createMaterialInstance('mat_stone', { quantity: 2, qualityTier: 1 }));
+
+  state.player.zoneId = 'homestead_base';
+
+  // Tanpa bld_workbench_prep, resep prep_table harus terblokir
+  assert.equal(craft.canCraftAtStation('prep_table'), false);
+  const blockedPrep = craft.craft('craft_treated_plank');
+  assert.equal(blockedPrep.ok, false);
+  assert.equal(blockedPrep.reason, 'STATION_REQUIRED');
+
+  // Bangun Meja Pengolahan, Tungku, dan Meja Kerja di Kamp
+  state.base.structures.set('str_prep_1', {
+    structureId: 'str_prep_1',
+    buildingId: 'bld_workbench_prep',
+  });
+  state.base.structures.set('str_furnace_1', {
+    structureId: 'str_furnace_1',
+    buildingId: 'bld_campfire_station',
+  });
+  state.base.structures.set('str_workbench_1', {
+    structureId: 'str_workbench_1',
+    buildingId: 'bld_workbench_station',
+  });
+  assert.equal(craft.canCraftAtStation('prep_table'), true);
+
+  // Tahap 1 (Meja Pengolahan): Kayu + Getah -> Papan Kayu Olahan (mewarisi trait_lentur)
+  const resinItem = inv.getBagItems().find((it) => it.templateId === 'mat_resin');
+  const plankRes = craft.craft('craft_treated_plank', {
+    coating: [{ instanceId: resinItem.instanceId, qty: 1 }],
+  });
+  assert.equal(plankRes.ok, true);
+  assert.equal(plankRes.craftedItem.templateId, 'mat_treated_plank');
+  assert.equal(plankRes.craftedItem.attributeDomain, 'wood_fiber');
+  assert.equal(plankRes.craftedItem.quantity, 2);
+  assert.deepEqual(plankRes.craftedItem.traits, ['trait_lentur']);
+
+  // Tahap 2 (Meja Pengolahan): Papan Kayu Olahan + Serat -> Gagang Diperkuat (evolusi trait_swift_strike)
+  const fiberItem = inv.getBagItems().find((it) => it.templateId === 'mat_fiber');
+  const handleRes = craft.craft('craft_reinforced_handle', {
+    wrap: [{ instanceId: fiberItem.instanceId, qty: 1 }],
+  });
+  assert.equal(handleRes.ok, true);
+  assert.equal(handleRes.craftedItem.templateId, 'mat_reinforced_handle');
+  assert.equal(handleRes.craftedItem.attributeDomain, 'wood_fiber');
+  assert.deepEqual(handleRes.craftedItem.traits, ['trait_swift_strike']);
+
+  // Tahap 1b (Meja Pengolahan): Kulit Mentah + Herbal -> Kulit Samak (domain animal_part, evolusi trait_vital_essence)
+  const herbItem = inv.getBagItems().find((it) => it.templateId === 'mat_herb');
+  const leatherRes = craft.craft('craft_cured_leather', {
+    tanning: [{ instanceId: herbItem.instanceId, qty: 1 }],
+  });
+  assert.equal(leatherRes.ok, true);
+  assert.equal(leatherRes.craftedItem.templateId, 'mat_cured_leather');
+  assert.equal(leatherRes.craftedItem.attributeDomain, 'animal_part');
+  assert.deepEqual(leatherRes.craftedItem.traits, ['trait_vital_essence']);
+
+  // Tahap 1c (Tungku): Bijih Besi (tajam) + Batu Bara (padat) -> Batangan Besi (evolusi trait_armor_piercer)
+  const ironRes1 = craft.craft('smelt_iron_ingot');
+  const ironRes2 = craft.craft('smelt_iron_ingot');
+  assert.equal(ironRes1.ok, true);
+  assert.equal(ironRes2.ok, true);
+  assert.deepEqual(ironRes1.craftedItem.traits, ['trait_armor_piercer']);
+
+  // Tahap 2c (Tungku 3-Slot): 2x Batangan Besi + 1x Batu Bara + 1x Fluks Batu -> Batangan Baja
+  const steelRes1 = craft.craft('smelt_steel_ingot');
+  assert.equal(steelRes1.ok, true);
+  assert.equal(steelRes1.craftedItem.templateId, 'mat_steel_ingot');
+  assert.equal(steelRes1.craftedItem.attributeDomain, 'mineral_metal');
+  assert.ok(steelRes1.craftedItem.traits.includes('trait_armor_piercer'));
+
+  // Tambah 1 Batangan Baja identik untuk tahap penempaan akhir
+  inv.addItem(
+    createMaterialInstance('mat_steel_ingot', {
+      quantity: 1,
+      qualityTier: steelRes1.craftedItem.qualityTier,
+      attributes: steelRes1.craftedItem.attributes,
+      traits: steelRes1.craftedItem.traits,
+    })
+  );
+
+  // Tahap 3/4 (Meja Kerja): 2x Batangan Baja + Gagang Diperkuat + Kulit Samak -> Bilah Baja Tempa
+  const bladeRes = craft.craft('craft_steel_blade');
+  assert.equal(bladeRes.ok, true);
+  const blade = bladeRes.craftedItem;
+  assert.equal(blade.templateId, 'wpn_steel_blade');
+  assert.ok(blade.attributes.kekerasan > 0);
+  assert.ok(blade.attributes.ketajaman > 0);
+  assert.ok(blade.attributes.ketangguhan > 0);
+  assert.ok(blade.attributes.kelenturan > 0);
+  assert.ok(blade.attributes.kemurnian > 0);
+  assert.ok(blade.derivedStats.damage >= 55);
+  assert.ok(blade.traits.includes('trait_armor_piercer'));
+  assert.ok(blade.traits.includes('trait_swift_strike'));
+
+  // Uji juga resep Rompi Kulit Samak dengan 3x hasil Kulit Samak + sisa Papan/Serat
+  inv.addItem(createMaterialInstance('mat_hide', { quantity: 6, qualityTier: 2 }));
+  inv.addItem(createMaterialInstance('mat_herb', { quantity: 3, qualityTier: 1 }));
+  const herbRef = inv.getBagItems().find((it) => it.templateId === 'mat_herb');
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(
+      craft.craft('craft_cured_leather', { tanning: [{ instanceId: herbRef.instanceId, qty: 1 }] }).ok,
+      true
+    );
+  }
+  const vestRes = craft.craft('craft_cured_leather_vest');
+  assert.equal(vestRes.ok, true);
+  assert.equal(vestRes.craftedItem.templateId, 'arm_cured_leather_vest');
+  assert.ok(vestRes.craftedItem.derivedStats.defense >= 20);
+  assert.ok(vestRes.craftedItem.traits.includes('trait_vital_essence'));
+});
+
+test('Tahap 2B: Deterministic Trait Evolution replaces base pairs and respects category compatibility', () => {
+  const steelBladeRecipe = getRecipeById('craft_steel_blade');
+
+  const sharpDenseIngot = createMaterialInstance('mat_steel_ingot', {
+    quantity: 2,
+    qualityTier: 2,
+    traits: ['trait_tajam', 'trait_padat'],
+  });
+  const lightFlexHandle = createMaterialInstance('mat_reinforced_handle', {
+    quantity: 1,
+    qualityTier: 2,
+    traits: ['trait_ringan', 'trait_lentur'],
+  });
+  const pureLeather = createMaterialInstance('mat_cured_leather', {
+    quantity: 1,
+    qualityTier: 2,
+    traits: ['trait_murni'],
+  });
+
+  const preview = calculateCraftPreview(steelBladeRecipe, [
+    { slotId: 'blade', selections: [{ item: sharpDenseIngot, qty: 2 }] },
+    { slotId: 'handle', selections: [{ item: lightFlexHandle, qty: 1 }] },
+    { slotId: 'grip', selections: [{ item: pureLeather, qty: 1 }] },
+  ]);
+
+  // Kedua pasangan trait dasar harus berevolusi dan menggantikan trait dasar asalnya
+  assert.deepEqual(preview.traits, ['trait_armor_piercer', 'trait_swift_strike']);
+
+  // Uji evolusi Mata Bergigi Tajam (trait_bergerigi + trait_tajam -> trait_serrated_edge)
+  const copperSwordRecipe = getRecipeById('craft_copper_sword');
+  const jaggedBlade = createMaterialInstance('mat_copper_ingot', {
+    quantity: 2,
+    qualityTier: 2,
+    traits: ['trait_bergerigi'],
+  });
+  const sharpWood = createMaterialInstance('mat_hardwood', {
+    quantity: 1,
+    qualityTier: 2,
+    traits: ['trait_tajam'],
+  });
+  const normalFiber = createMaterialInstance('mat_fiber', {
+    quantity: 1,
+    qualityTier: 1,
+    traits: [],
+  });
+  const swordPreview = calculateCraftPreview(copperSwordRecipe, [
+    { slotId: 'blade', selections: [{ item: jaggedBlade, qty: 2 }] },
+    { slotId: 'hilt', selections: [{ item: sharpWood, qty: 1 }] },
+    { slotId: 'wrap', selections: [{ item: normalFiber, qty: 1 }] },
+  ]);
+  assert.deepEqual(swordPreview.traits, ['trait_serrated_edge']);
+
+  // Pastikan trait evolusi khusus armor/consumable (trait_vital_essence) tidak lolos ke resep senjata
+  const denseIngot = createMaterialInstance('mat_copper_ingot', {
+    quantity: 2,
+    qualityTier: 3,
+    traits: ['trait_padat'],
+  });
+  const pureWood = createMaterialInstance('mat_hardwood', {
+    quantity: 1,
+    qualityTier: 2,
+    traits: ['trait_murni'],
+  });
+  const weaponNoVital = calculateCraftPreview(copperSwordRecipe, [
+    { slotId: 'blade', selections: [{ item: denseIngot, qty: 2 }] },
+    { slotId: 'hilt', selections: [{ item: pureWood, qty: 1 }] },
+    { slotId: 'wrap', selections: [{ item: normalFiber, qty: 1 }] },
+  ]);
+  assert.equal(weaponNoVital.traits.includes('trait_vital_essence'), false);
+  assert.deepEqual(weaponNoVital.traits, ['trait_padat']);
+});
+

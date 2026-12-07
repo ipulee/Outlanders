@@ -5,9 +5,9 @@ export class OcclusionSystem {
     this._fadedSet = new Set();
   }
 
-  update(playerState, activePropSprites) {
-    const px = playerState.x;
-    const py = playerState.y;
+  update(playerState, activePropSprites, renderX = playerState.x, renderY = playerState.y) {
+    const px = renderX;
+    const py = renderY;
     const targetAlpha = GAME_CONFIG.OCCLUSION_FADE_ALPHA;
 
     for (let i = 0; i < activePropSprites.length; i += 1) {

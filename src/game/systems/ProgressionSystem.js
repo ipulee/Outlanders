@@ -137,6 +137,8 @@ export class ProgressionSystem {
 
     p.x = baseX;
     p.y = baseY;
+    p.prevX = baseX;
+    p.prevY = baseY;
     p.vx = 0;
     p.vy = 0;
     p.dodgeTimerMs = 0;

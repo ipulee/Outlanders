@@ -54,6 +54,8 @@ export class ChunkRenderer {
       (img) => {
         img.setVisible(false);
         img.setAlpha(1);
+        img.clearTint();
+        img.setScale(1, 1);
         img.setData('propMeta', null);
       },
       140
@@ -119,7 +121,11 @@ export class ChunkRenderer {
 
       const sprite = this._propPool.acquire();
       sprite.setTexture('atlas_world', prop.spriteKey);
-      if (prop.kind === 'tree_pine' || prop.kind === 'tree_hardwood') {
+      if (
+        prop.kind === 'tree_pine' ||
+        prop.kind === 'tree_hardwood' ||
+        prop.kind === 'node_hardwood_tree'
+      ) {
         sprite.setOrigin(0.5, 0.9);
       } else {
         sprite.setOrigin(0.5, 0.8);
@@ -127,12 +133,34 @@ export class ChunkRenderer {
       sprite.setPosition(prop.x, prop.y);
       sprite.setDepth(prop.y);
       sprite.setAlpha(1);
+      this._applyPropVisualState(sprite, prop);
       sprite.setVisible(true);
       sprite.setData('propMeta', prop);
       slot.propSprites.push(sprite);
       this._propSpriteMap.set(prop.id, sprite);
     }
     this._rebuildActivePropList();
+  }
+
+  refreshPropVisual(propId, patch = null) {
+    const sprite = this._propSpriteMap.get(propId);
+    if (!sprite) return;
+    const meta = sprite.getData('propMeta');
+    if (meta && patch && typeof patch.foliageDepleted === 'boolean') {
+      meta.foliageDepleted = patch.foliageDepleted;
+    }
+    this._applyPropVisualState(sprite, meta || patch);
+  }
+
+  _applyPropVisualState(sprite, prop) {
+    if (!sprite || !prop) return;
+    if (prop.foliageDepleted) {
+      sprite.setTint(0xbfa78a);
+      sprite.setScale(0.95, 0.96);
+    } else {
+      sprite.clearTint();
+      sprite.setScale(1, 1);
+    }
   }
 
   updateEffects(deltaMs) {
@@ -173,6 +201,14 @@ export class ChunkRenderer {
         );
       }
     }
+    if (chunk.zoneId === 'deep_forest') {
+      ctx.fillStyle = 'rgba(10, 38, 22, 0.25)';
+      ctx.fillRect(0, 0, GAME_CONFIG.CHUNK_PIXEL_SIZE, GAME_CONFIG.CHUNK_PIXEL_SIZE);
+    } else if (chunk.zoneId === 'iron_hills') {
+      ctx.fillStyle = 'rgba(116, 102, 78, 0.28)';
+      ctx.fillRect(0, 0, GAME_CONFIG.CHUNK_PIXEL_SIZE, GAME_CONFIG.CHUNK_PIXEL_SIZE);
+    }
+
     groundSlot.canvasTex.refresh();
     groundSlot.img.setPosition(chunk.originX, chunk.originY);
     groundSlot.img.setVisible(true);
@@ -183,7 +219,11 @@ export class ChunkRenderer {
       const sprite = this._propPool.acquire();
       sprite.setTexture('atlas_world', prop.spriteKey);
 
-      if (prop.kind === 'tree_pine' || prop.kind === 'tree_hardwood') {
+      if (
+        prop.kind === 'tree_pine' ||
+        prop.kind === 'tree_hardwood' ||
+        prop.kind === 'node_hardwood_tree'
+      ) {
         sprite.setOrigin(0.5, 0.9);
       } else {
         sprite.setOrigin(0.5, 0.8);
@@ -192,6 +232,7 @@ export class ChunkRenderer {
       sprite.setPosition(prop.x, prop.y);
       sprite.setDepth(prop.y);
       sprite.setAlpha(1);
+      this._applyPropVisualState(sprite, prop);
       sprite.setVisible(true);
       sprite.setData('propMeta', prop);
       propSprites.push(sprite);

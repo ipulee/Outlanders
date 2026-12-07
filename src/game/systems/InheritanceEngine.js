@@ -2,7 +2,7 @@ import { ATTRIBUTE_KEYS, normalizeAttributes } from '../core/AttributeUtils.js';
 import { clamp, round2 } from '../core/MathUtils.js';
 import { getItemTemplateById } from '../data/items.js';
 import { getMaterialById } from '../data/materials.js';
-import { getTraitById } from '../data/traits.js';
+import { TRAIT_EVOLUTIONS, getTraitById } from '../data/traits.js';
 
 export function isItemEligibleForSlot(item, slotDef) {
   if (!item || !slotDef) return false;
@@ -116,13 +116,15 @@ export function computeInheritedAttributes(recipe, slotEffectiveList, craftLevel
 }
 
 /**
- * Langkah 4: Pewarisan trait deterministik berdasarkan (W_peran * TierMaterial), tie-break alfabetis
+ * Langkah 4: Pewarisan & Evolusi trait deterministik berdasarkan (W_peran * TierMaterial),
+ * mencocokkan kombinasi trait terhadap TRAIT_EVOLUTIONS, tie-break alfabetis
  */
 export function computeInheritedTraits(recipe, resolvedSlots) {
   const maxTraits = typeof recipe.maxTraits === 'number' ? recipe.maxTraits : 1;
   if (maxTraits <= 0) return [];
 
-  const scoreMap = new Map();
+  const rawScoreMap = new Map();
+  const compatibleScoreMap = new Map();
 
   for (let s = 0; s < recipe.slots.length; s += 1) {
     const slotDef = recipe.slots[s];
@@ -139,18 +141,79 @@ export function computeInheritedTraits(recipe, resolvedSlots) {
         const traitId = traits[t];
         const traitDef = getTraitById(traitId);
         if (!traitDef) continue;
-        if (!traitDef.compatibleCategories.includes(recipe.outputCategory)) continue;
 
         const score = roleWeight * tier;
-        const prev = scoreMap.get(traitId);
-        if (prev === undefined || score > prev) {
-          scoreMap.set(traitId, score);
+        const prevRaw = rawScoreMap.get(traitId);
+        if (prevRaw === undefined || score > prevRaw) {
+          rawScoreMap.set(traitId, score);
+        }
+
+        if (traitDef.compatibleCategories.includes(recipe.outputCategory)) {
+          const prevCompat = compatibleScoreMap.get(traitId);
+          if (prevCompat === undefined || score > prevCompat) {
+            compatibleScoreMap.set(traitId, score);
+          }
         }
       }
     }
   }
 
-  const ranked = Array.from(scoreMap.entries()).map(([traitId, score]) => ({
+  // Evaluasi kombinasi evolusi trait dari seluruh bahan yang masuk
+  const matchedEvolutions = [];
+  for (let e = 0; e < TRAIT_EVOLUTIONS.length; e += 1) {
+    const evo = TRAIT_EVOLUTIONS[e];
+    const resultDef = getTraitById(evo.resultTraitId);
+    if (!resultDef || !resultDef.compatibleCategories.includes(recipe.outputCategory)) {
+      continue;
+    }
+
+    let allPresent = true;
+    let combinedScore = evo.priorityBonus ?? 1.5;
+    for (let r = 0; r < evo.requires.length; r += 1) {
+      const reqId = evo.requires[r];
+      const reqScore = rawScoreMap.get(reqId);
+      if (reqScore === undefined) {
+        allPresent = false;
+        break;
+      }
+      combinedScore += reqScore;
+    }
+
+    if (allPresent) {
+      matchedEvolutions.push({
+        evo,
+        resultTraitId: evo.resultTraitId,
+        score: combinedScore,
+      });
+    }
+  }
+
+  matchedEvolutions.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.resultTraitId.localeCompare(b.resultTraitId);
+  });
+
+  const finalScoreMap = new Map(compatibleScoreMap);
+  const consumedBaseTraits = new Set();
+
+  for (let m = 0; m < matchedEvolutions.length; m += 1) {
+    const match = matchedEvolutions[m];
+    const alreadyConsumed = match.evo.requires.some((reqId) => consumedBaseTraits.has(reqId));
+    if (alreadyConsumed) continue;
+
+    for (let r = 0; r < match.evo.requires.length; r += 1) {
+      const reqId = match.evo.requires[r];
+      consumedBaseTraits.add(reqId);
+      finalScoreMap.delete(reqId);
+    }
+
+    const prevEvolved = finalScoreMap.get(match.resultTraitId) || 0;
+    if (match.score > prevEvolved) {
+      finalScoreMap.set(match.resultTraitId, match.score);
+    }
+  }
+
+  const ranked = Array.from(finalScoreMap.entries()).map(([traitId, score]) => ({
     traitId,
     score,
   }));
@@ -188,13 +251,17 @@ export function deriveItemGameplayStats(outputCategory, templateDef, outputAttrs
       60
     );
 
-    return {
+    const stats = {
       damage,
       toolPower,
       maxDurability,
       attackSpeed,
       critChancePct,
     };
+    if (typeof base.rangePx === 'number') {
+      stats.rangePx = base.rangePx;
+    }
+    return stats;
   }
 
   if (outputCategory === 'armor' || templateDef?.category === 'backpack') {

@@ -2,6 +2,7 @@ import { getAllBuildings, getBuildingDef } from '../data/buildings.js';
 import { UI_TEXT_ID } from '../data/i18n_id.js';
 import { QUALITY_TIERS } from '../data/materials.js';
 import { getItemIconSvg } from './ItemIcons.js';
+import { bindSafeBackdropClose } from './modalUtils.js';
 
 const REASON_LABELS = Object.freeze({
   OUTSIDE_BASE: UI_TEXT_ID.BUILD_OUTSIDE_BASE,
@@ -29,6 +30,7 @@ export class BaseModal {
 
     this.activeChestId = null;
     this.selectedTransferItem = null; // { source: 'bag' | 'chest', instanceId }
+    this._chestOpenedAtMs = 0;
 
     this._renderChestScaffold();
     this._cacheChestElements();
@@ -74,10 +76,16 @@ export class BaseModal {
   }
 
   _bindChestEvents() {
-    this.btnChestClose.addEventListener('click', () => this.closeChest());
-    this.chestBackdropEl.addEventListener('click', (e) => {
-      if (e.target === this.chestBackdropEl) this.closeChest();
+    this.btnChestClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeChest();
     });
+    bindSafeBackdropClose(
+      this.chestBackdropEl,
+      () => this._chestOpenedAtMs,
+      () => this.closeChest()
+    );
   }
 
   isChestOpen() {
@@ -87,6 +95,7 @@ export class BaseModal {
   openChest(structureId) {
     this.activeChestId = structureId;
     this.selectedTransferItem = null;
+    this._chestOpenedAtMs = Date.now();
     this.chestBackdropEl.classList.add('open');
     this.chestBackdropEl.setAttribute('aria-hidden', 'false');
     this.renderChest();

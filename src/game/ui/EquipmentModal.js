@@ -3,6 +3,7 @@ import { QUALITY_TIERS } from '../data/materials.js';
 import { getTraitById } from '../data/traits.js';
 import { EQUIPMENT_SLOTS } from '../systems/EquipmentSystem.js';
 import { getItemIconSvg } from './ItemIcons.js';
+import { bindSafeBackdropClose } from './modalUtils.js';
 
 export class EquipmentModal {
   constructor(backdropEl, dispatcher, equipmentSystem, inventorySystem, getState) {
@@ -12,6 +13,7 @@ export class EquipmentModal {
     this.inventorySystem = inventorySystem;
     this.getState = getState;
     this.selectedSlotId = 'weapon';
+    this._openedAtMs = 0;
 
     this._renderScaffold();
     this._cacheElements();
@@ -49,10 +51,16 @@ export class EquipmentModal {
   }
 
   _bindEvents() {
-    this.btnClose.addEventListener('click', () => this.close());
-    this.backdropEl.addEventListener('click', (e) => {
-      if (e.target === this.backdropEl) this.close();
+    this.btnClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
     });
+    bindSafeBackdropClose(
+      this.backdropEl,
+      () => this._openedAtMs,
+      () => this.close()
+    );
   }
 
   isOpen() {
@@ -60,6 +68,7 @@ export class EquipmentModal {
   }
 
   open() {
+    this._openedAtMs = Date.now();
     this.backdropEl.classList.add('open');
     this.backdropEl.setAttribute('aria-hidden', 'false');
     this.render();

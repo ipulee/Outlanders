@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config/gameConfig.js';
-import { createEquipmentInstance } from '../src/game/core/AttributeUtils.js';
+import {
+  createEquipmentInstance,
+  createMaterialInstance,
+} from '../src/game/core/AttributeUtils.js';
+import { getEnemyDef } from '../src/game/data/entities.js';
 import { EventBus } from '../src/game/core/EventBus.js';
 import { createInitialGameState } from '../src/game/core/GameState.js';
 import { SpatialGrid } from '../src/game/core/SpatialGrid.js';
@@ -229,16 +233,160 @@ test('EnemyAISystem executes CHASE -> TELEGRAPH -> ATTACK and stays outside Kamp
   assert.equal(boar.aiState, 'CHASE');
   ai.update(0.05, t0 + 50);
   assert.equal(boar.aiState, 'TELEGRAPH');
-  // Advance past telegraph duration (0.75s)
+  assert.equal(boar.attackBehavior, 'charge');
+
+  // Advance past telegraph duration (0.78s) -> enters CHARGE dash toward player
   ai.update(0.8, t0 + 850);
+  assert.equal(boar.aiState, 'CHARGE');
+
+  // Tick CHARGE frames until dash completes -> hits stationary player and transitions to COOLDOWN
+  for (let i = 1; i <= 15; i += 1) {
+    ai.update(0.05, t0 + 850 + i * 50);
+  }
   assert.equal(boar.aiState, 'COOLDOWN');
-  assert.ok(state.player.hp < state.player.maxHp, 'Telegraphed attack should hit stationary player');
+  assert.ok(state.player.hp < state.player.maxHp, 'Telegraphed boar charge should hit stationary player');
 
   // Verify no enemies spawn inside Kamp Awal chunk (2_2)
   const baseChunk = state.world.activeChunks.get('2_2');
   ai.spawnEnemiesForChunk(baseChunk, t0);
   const baseEnemies = Array.from(state.world.activeEnemies.values()).filter((e) => e.chunkKey === '2_2');
   assert.equal(baseEnemies.length, 0);
+});
+
+test('EnemyAISystem executes Dire Wolf 2-hit combo and loot table includes Taring Serigala', () => {
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const grid = new SpatialGrid(128);
+  const world = new WorldChunkSystem(state, grid, bus);
+  const inv = new InventorySystem(state, bus);
+  const equip = new EquipmentSystem(state, inv, bus);
+  const prog = new ProgressionSystem({
+    gameState: state,
+    equipmentSystem: equip,
+    worldChunkSystem: world,
+    eventBus: bus,
+  });
+  const ai = new EnemyAISystem({ gameState: state, spatialGrid: grid, eventBus: bus });
+  const combat = new CombatSystem({
+    gameState: state,
+    inventorySystem: inv,
+    equipmentSystem: equip,
+    progressionSystem: prog,
+    enemyAISystem: ai,
+    eventBus: bus,
+  });
+  ai.setCombatSystem(combat);
+
+  state.player.x = 1500;
+  state.player.y = 4500;
+  const direDef = getEnemyDef('enemy_dire_wolf');
+  assert.equal(direDef.attackBehavior, 'combo');
+  assert.ok(direDef.lootTable.some((l) => l.materialId === 'mat_wolf_fang'));
+
+  const dire = ai.createEnemyInstance('test_dire', '1_4', 1, 4, 'enemy_dire_wolf', 1536, 4500);
+  state.world.activeEnemies.set(dire.id, dire);
+
+  let playerHits = 0;
+  bus.on('PLAYER_DAMAGED', () => {
+    playerHits += 1;
+  });
+
+  const t0 = 1_700_000_000_000;
+  ai.update(0.05, t0); // CHASE
+  ai.update(0.05, t0 + 50); // TELEGRAPH (combo hit 1)
+  assert.equal(dire.aiState, 'TELEGRAPH');
+  ai.update(0.6, t0 + 650); // hit 1 lands -> second quick TELEGRAPH
+  assert.equal(playerHits, 1);
+  assert.equal(dire.aiState, 'TELEGRAPH');
+  ai.update(0.4, t0 + 1050); // hit 2 lands -> COOLDOWN
+  assert.equal(playerHits, 2);
+  assert.equal(dire.aiState, 'COOLDOWN');
+});
+
+test('Hunting Bow shoots at 260px range, consumes 1 wooden arrow per shot, and rejects when empty', () => {
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const grid = new SpatialGrid(128);
+  const world = new WorldChunkSystem(state, grid, bus);
+  const inv = new InventorySystem(state, bus);
+  const equip = new EquipmentSystem(state, inv, bus);
+  const prog = new ProgressionSystem({
+    gameState: state,
+    equipmentSystem: equip,
+    worldChunkSystem: world,
+    eventBus: bus,
+  });
+  const ai = new EnemyAISystem({ gameState: state, spatialGrid: grid, eventBus: bus });
+  const combat = new CombatSystem({
+    gameState: state,
+    inventorySystem: inv,
+    equipmentSystem: equip,
+    progressionSystem: prog,
+    enemyAISystem: ai,
+    eventBus: bus,
+  });
+  ai.setCombatSystem(combat);
+
+  const bow = createEquipmentInstance('wpn_hunting_bow', {
+    traits: ['trait_tajam'],
+    derivedStats: { damage: 22, attackSpeed: 1.1, critChancePct: 12, rangePx: 260, maxDurability: 110 },
+  });
+  inv.addItem(bow);
+  equip.equipItem(bow.instanceId);
+  assert.equal(state.player.derivedStats.weaponSubtype, 'ranged');
+
+  state.player.x = 3200;
+  state.player.y = 2500;
+  state.player.facing = 'e';
+
+  const wolfRanged = ai.createEnemyInstance(
+    'test_wolf_far',
+    '3_2',
+    3,
+    2,
+    'enemy_forest_wolf',
+    3410,
+    2500
+  );
+  state.world.activeEnemies.set(wolfRanged.id, wolfRanged);
+
+  let noAmmoEvents = 0;
+  let projectileEvents = 0;
+  bus.on('ATTACK_REJECTED', ({ reason }) => {
+    if (reason === 'NO_AMMO') noAmmoEvents += 1;
+  });
+  bus.on('PROJECTILE_FIRED', () => {
+    projectileEvents += 1;
+  });
+
+  // 1. Without arrows in bag -> rejected cleanly without consuming cooldown
+  const now = 1_700_000_000_000;
+  const rejectRes = combat.performPlayerAttack(now);
+  assert.equal(rejectRes.ok, false);
+  assert.equal(rejectRes.reason, 'NO_AMMO');
+  assert.equal(noAmmoEvents, 1);
+  assert.equal(state.player.actionCooldownMs, 0);
+
+  // 2. Add 3 wooden arrows -> shoots wolf at 210px range, consumes 1 arrow, damages bow durability
+  const arrows = createMaterialInstance('mat_wooden_arrow', { quantity: 3 });
+  inv.addItem(arrows);
+  const equippedBow = equip.getEquippedItem('weapon');
+  const initBowDurability = equippedBow.durability;
+
+  const shotRes = combat.performPlayerAttack(now + 100, { forceCrit: false });
+  assert.equal(shotRes.ok, true);
+  assert.equal(shotRes.isRanged, true);
+  assert.equal(shotRes.ammoConsumed, 1);
+  assert.equal(shotRes.hits.length, 1);
+  assert.equal(shotRes.hits[0].enemyId, 'test_wolf_far');
+  assert.ok(wolfRanged.hp < wolfRanged.maxHp);
+  const arrowQtyAfter = inv
+    .getBagItems()
+    .filter((it) => it.templateId === 'mat_wooden_arrow')
+    .reduce((sum, it) => sum + it.quantity, 0);
+  assert.equal(arrowQtyAfter, 2);
+  assert.equal(equippedBow.durability, initBowDurability - 1);
+  assert.equal(projectileEvents, 1);
 });
 
 test('ProgressionSystem scales stats on Level Up and Well-Fed buffs stamina & passive HP regen', () => {

@@ -244,4 +244,142 @@ test('SaveManager queues and executes _pendingFlush when flushDirty is called co
   assert.equal(savedPlayer.worldX, 2777);
 });
 
+test('Multi-action resource nodes support bare-handed branch/leaf/pebble gathering without felling primary node', () => {
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const grid = new SpatialGrid(128);
+  const world = new WorldChunkSystem(state, grid, bus);
+  const inv = new InventorySystem(state, bus);
+  // Intentionally do NOT seed tools so player gathers bare-handed
+  const gathering = new GatheringSystem(state, grid, inv, world, bus);
+  const now = 1_700_000_000_000;
+  world.syncActiveWindow(true, now);
+
+  const baseChunk = state.world.activeChunks.get('2_2');
+  const pine = baseChunk.props.find((pr) => pr.kind === 'tree_pine');
+  const boulder = baseChunk.props.find((pr) => pr.kind === 'rock_boulder');
+  assert.ok(pine);
+  assert.ok(boulder);
+
+  // Chopping trunk without axe still fails
+  const chopNoTool = gathering.interactWithTarget(pine, now, 'chop_trunk');
+  assert.equal(chopNoTool.ok, false);
+  assert.equal(chopNoTool.reason, 'NO_TOOL');
+
+  // Gathering branch & leaf works bare-handed up to maxCharges (2)
+  const br1 = gathering.interactWithTarget(pine, now, 'gather_branch');
+  assert.equal(br1.ok, true);
+  assert.equal(br1.depleted, false);
+  assert.equal(br1.remaining, 1);
+  assert.ok(br1.gained.some((g) => g.materialId === 'mat_branch'));
+
+  const br2 = gathering.interactWithTarget(pine, now, 'gather_branch');
+  assert.equal(br2.ok, true);
+  assert.equal(br2.remaining, 0);
+  assert.equal(br2.secondaryDepleted, true);
+
+  const br3 = gathering.interactWithTarget(pine, now, 'gather_branch');
+  assert.equal(br3.ok, false);
+  assert.equal(br3.reason, 'ACTION_EXHAUSTED');
+
+  const lf1 = gathering.interactWithTarget(pine, now, 'gather_leaf');
+  assert.equal(lf1.ok, true);
+  assert.equal(lf1.foliageDepleted, false);
+  assert.ok(lf1.gained.some((g) => g.materialId === 'mat_leaf'));
+
+  const lf2 = gathering.interactWithTarget(pine, now, 'gather_leaf');
+  assert.equal(lf2.ok, true);
+  assert.equal(lf2.remaining, 0);
+  assert.equal(lf2.foliageDepleted, true);
+  assert.equal(pine.foliageDepleted, true);
+
+  // Tree node itself remains active in chunk & spatialGrid
+  assert.equal(baseChunk.props.some((p) => p.id === pine.id), true);
+
+  // Rock pebble gathering works without pickaxe and yields mat_flint
+  const pb1 = gathering.interactWithTarget(boulder, now, 'gather_pebble');
+  assert.equal(pb1.ok, true);
+  assert.equal(pb1.remaining, 1);
+  assert.ok(pb1.gained.some((g) => g.materialId === 'mat_flint'));
+
+  // Verify mat_branch and mat_leaf carry wood_fiber domain
+  const branchItem = inv.getBagItems().find((it) => it.templateId === 'mat_branch');
+  const leafItem = inv.getBagItems().find((it) => it.templateId === 'mat_leaf');
+  assert.equal(branchItem.attributeDomain, 'wood_fiber');
+  assert.equal(leafItem.attributeDomain, 'wood_fiber');
+});
+
+test('Multi-action charges persist across SaveManager reload and stay compatible with legacy numeric respawnAtMs deltas', async () => {
+  const dbClient = createMemoryDbClient();
+  const now = 1_700_000_000_000;
+
+  // Inject a legacy numeric chunk delta before Session 1 loads
+  await dbClient.put('world_chunks', {
+    chunkKey: '2_2',
+    zoneId: 'homestead_base',
+    cx: 2,
+    cy: 2,
+    depletedNodes: {
+      prop_2_2_5: now + 60_000, // Legacy numeric respawnAtMs for berry bush
+    },
+  });
+
+  const state1 = createInitialGameState();
+  const bus1 = new EventBus();
+  const grid1 = new SpatialGrid(128);
+  const world1 = new WorldChunkSystem(state1, grid1, bus1);
+  const inv1 = new InventorySystem(state1, bus1);
+  const gathering1 = new GatheringSystem(state1, grid1, inv1, world1, bus1);
+  const save1 = new SaveManager({
+    dbClient,
+    gameState: state1,
+    inventorySystem: inv1,
+    eventBus: bus1,
+  });
+
+  await save1.loadOrInitialize();
+  world1.syncActiveWindow(true, now);
+
+  const chunk1 = state1.world.activeChunks.get('2_2');
+  // Legacy numeric depleted node must stay absent before respawnAtMs
+  assert.equal(chunk1.props.some((p) => p.id === 'prop_2_2_5'), false);
+
+  const pine1 = chunk1.props.find((p) => p.kind === 'tree_pine');
+  assert.ok(pine1);
+  gathering1.interactWithTarget(pine1, now, 'gather_leaf');
+  gathering1.interactWithTarget(pine1, now, 'gather_leaf');
+  assert.equal(pine1.foliageDepleted, true);
+
+  await save1.flushDirty(true);
+
+  // Session 2 reload before secondary respawn
+  const state2 = createInitialGameState();
+  const bus2 = new EventBus();
+  const grid2 = new SpatialGrid(128);
+  const world2 = new WorldChunkSystem(state2, grid2, bus2);
+  const inv2 = new InventorySystem(state2, bus2);
+  const save2 = new SaveManager({
+    dbClient,
+    gameState: state2,
+    inventorySystem: inv2,
+    eventBus: bus2,
+  });
+
+  await save2.loadOrInitialize();
+  world2.syncActiveWindow(true, now + 10_000);
+
+  const chunk2 = state2.world.activeChunks.get('2_2');
+  const pine2 = chunk2.props.find((p) => p.id === pine1.id);
+  assert.ok(pine2);
+  assert.equal(pine2.actionCharges.gather_leaf, 0);
+  assert.equal(pine2.actionCharges.gather_branch, 2);
+  assert.equal(pine2.foliageDepleted, true);
+
+  // After secondary respawn timer expires (90s), foliage & charges recover
+  world2.processRespawns(now + 95_000);
+  assert.equal(pine2.actionCharges.gather_leaf, 2);
+  assert.equal(pine2.foliageDepleted, false);
+});
+
+
 

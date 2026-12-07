@@ -26,6 +26,12 @@ export class SimulationClock {
     return steps;
   }
 
+  getAlpha() {
+    if (this.stepMs <= 0) return 1;
+    const alpha = this._accumulatorMs / this.stepMs;
+    return alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
+  }
+
   reset() {
     this._accumulatorMs = 0;
   }

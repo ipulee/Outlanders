@@ -1,6 +1,13 @@
 import { clamp, round2 } from './MathUtils.js';
 import { getItemTemplateById } from '../data/items.js';
-import { QUALITY_TIERS, getMaterialById } from '../data/materials.js';
+import {
+  MATERIAL_DOMAINS,
+  QUALITY_TIERS,
+  getMaterialById,
+  getMaterialDomain,
+} from '../data/materials.js';
+
+export { MATERIAL_DOMAINS, getMaterialDomain };
 
 export const ATTRIBUTE_KEYS = Object.freeze([
   'kekerasan',
@@ -27,6 +34,18 @@ export function normalizeAttributes(rawAttrs = {}) {
   };
 }
 
+export function getActiveAttributeKeys(item) {
+  if (item && Array.isArray(item.activeAttributes) && item.activeAttributes.length > 0) {
+    return item.activeAttributes;
+  }
+  if (item && item.attributeDomain && MATERIAL_DOMAINS[item.attributeDomain]) {
+    return MATERIAL_DOMAINS[item.attributeDomain].activeAttributes;
+  }
+  const attrs = item?.attributes || {};
+  const nonZero = ATTRIBUTE_KEYS.filter((k) => Number(attrs[k] || 0) > 0);
+  return nonZero.length > 0 ? nonZero : ATTRIBUTE_KEYS;
+}
+
 export function computeAttributeSignatureHash(templateId, attributes, traits = [], qualityTier = 1) {
   const attrs = normalizeAttributes(attributes);
   const attrPart = ATTRIBUTE_KEYS.map((k) => attrs[k].toFixed(2)).join(',');
@@ -44,16 +63,31 @@ export function createMaterialInstance(materialId, options = {}) {
   const tierInfo = QUALITY_TIERS[qualityTier] || QUALITY_TIERS[1];
   const mult = options.attributeMultiplier ?? tierInfo.multiplier;
 
+  const attributeDomain = options.attributeDomain || def.attributeDomain || null;
+  const domainDef = attributeDomain ? MATERIAL_DOMAINS[attributeDomain] : null;
+  const activeAttributes = Array.isArray(options.activeAttributes)
+    ? [...options.activeAttributes]
+    : Array.isArray(def.activeAttributes)
+    ? [...def.activeAttributes]
+    : domainDef
+    ? [...domainDef.activeAttributes]
+    : [...ATTRIBUTE_KEYS];
+
   const base = def.baseAttributes;
-  const attributes = normalizeAttributes(
-    options.attributes || {
-      kekerasan: base.kekerasan * mult,
-      ketangguhan: base.ketangguhan * mult,
-      ketajaman: base.ketajaman * mult,
-      kelenturan: base.kelenturan * mult,
-      kemurnian: base.kemurnian * mult,
-    }
-  );
+  const rawAttrs = options.attributes || {
+    kekerasan: base.kekerasan * mult,
+    ketangguhan: base.ketangguhan * mult,
+    ketajaman: base.ketajaman * mult,
+    kelenturan: base.kelenturan * mult,
+    kemurnian: base.kemurnian * mult,
+  };
+
+  const maskedAttrs = {};
+  for (let i = 0; i < ATTRIBUTE_KEYS.length; i += 1) {
+    const key = ATTRIBUTE_KEYS[i];
+    maskedAttrs[key] = activeAttributes.includes(key) ? rawAttrs[key] : 0;
+  }
+  const attributes = normalizeAttributes(maskedAttrs);
 
   const traits = Array.isArray(options.traits)
     ? [...new Set(options.traits)].sort()
@@ -70,6 +104,8 @@ export function createMaterialInstance(materialId, options = {}) {
     descriptionId: def.descriptionId,
     itemType: def.category === 'consumable' ? 'consumable' : 'material',
     category: def.category,
+    attributeDomain,
+    activeAttributes,
     tags: [...def.tags],
     qualityTier,
     quantity,
@@ -79,6 +115,7 @@ export function createMaterialInstance(materialId, options = {}) {
     attributes,
     traits,
     consumableStats: def.consumableStats ? { ...def.consumableStats } : null,
+    ammoStats: def.ammoStats ? { ...def.ammoStats } : null,
     iconKey: def.iconKey,
     signatureHash: computeAttributeSignatureHash(def.id, attributes, traits, qualityTier),
   };
@@ -106,6 +143,8 @@ export function createEquipmentInstance(templateId, options = {}) {
     descriptionId: def.descriptionId,
     itemType: 'equipment',
     category: def.category,
+    weaponSubtype: def.weaponSubtype || null,
+    rangePx: def.rangePx || null,
     toolType: def.toolType || null,
     toolTier: def.toolTier || 0,
     equipSlot: def.equipSlot || null,

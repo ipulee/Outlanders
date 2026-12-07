@@ -5,6 +5,7 @@ export class FeedbackFXRenderer {
     this.scene = scene;
     this._activeTexts = [];
     this._activeChips = [];
+    this._activeProjectiles = [];
 
     this._textPool = new ObjectPool(
       () => {
@@ -35,6 +36,19 @@ export class FeedbackFXRenderer {
       },
       32
     );
+
+    this._projectilePool = new ObjectPool(
+      () => {
+        const bolt = this.scene.add.rectangle(0, 0, 22, 3.5, 0xfef3c7, 0.95);
+        bolt.setOrigin(0.5, 0.5);
+        return bolt;
+      },
+      (bolt) => {
+        bolt.setVisible(false);
+        bolt.setAlpha(1);
+      },
+      8
+    );
   }
 
   spawnFloatingText(x, y, text, color = '#fef3c7') {
@@ -46,6 +60,26 @@ export class FeedbackFXRenderer {
     obj.setAlpha(1);
     obj.setVisible(true);
     this._activeTexts.push({ obj, lifeMs: 750, maxLifeMs: 750 });
+  }
+
+  spawnProjectileTrail(fromX, fromY, toX, toY) {
+    const bolt = this._projectilePool.acquire();
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    bolt.setRotation(Math.atan2(dy, dx));
+    bolt.setPosition(fromX, fromY - 22);
+    bolt.setDepth(Math.max(fromY, toY) + 110);
+    bolt.setAlpha(1);
+    bolt.setVisible(true);
+    this._activeProjectiles.push({
+      bolt,
+      fromX,
+      fromY: fromY - 22,
+      toX,
+      toY: toY - 20,
+      lifeMs: 140,
+      maxLifeMs: 140,
+    });
   }
 
   spawnHitParticles(x, y, actionType) {
@@ -102,6 +136,20 @@ export class FeedbackFXRenderer {
         item.img.x += item.vx * dt;
         item.img.y += item.vy * dt;
         item.img.setAlpha(item.lifeMs / item.maxLifeMs);
+      }
+    }
+
+    for (let i = this._activeProjectiles.length - 1; i >= 0; i -= 1) {
+      const item = this._activeProjectiles[i];
+      item.lifeMs -= deltaMs;
+      if (item.lifeMs <= 0) {
+        this._projectilePool.release(item.bolt);
+        this._activeProjectiles.splice(i, 1);
+      } else {
+        const progress = 1 - item.lifeMs / item.maxLifeMs;
+        item.bolt.x = item.fromX + (item.toX - item.fromX) * progress;
+        item.bolt.y = item.fromY + (item.toY - item.fromY) * progress;
+        item.bolt.setAlpha(Math.min(1, item.lifeMs / (item.maxLifeMs * 0.4)));
       }
     }
   }

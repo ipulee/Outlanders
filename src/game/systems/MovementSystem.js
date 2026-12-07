@@ -1,5 +1,6 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { clamp, distanceSq, resolveFacing8 } from '../core/MathUtils.js';
+import { getResourceNodeDef } from '../data/entities.js';
 
 export class MovementSystem {
   constructor(gameState, spatialGrid, worldChunkSystem, eventBus) {
@@ -8,8 +9,24 @@ export class MovementSystem {
     this.worldChunkSystem = worldChunkSystem;
     this.eventBus = eventBus;
     this._nearbyBuffer = [];
+    this._approachStuckMs = 0;
+    this._approachLastDist = Infinity;
     this._maxWorldX = GAME_CONFIG.WORLD_CHUNKS_X * GAME_CONFIG.CHUNK_PIXEL_SIZE;
     this._maxWorldY = GAME_CONFIG.WORLD_CHUNKS_Y * GAME_CONFIG.CHUNK_PIXEL_SIZE;
+  }
+
+  setAutoApproachTarget(target) {
+    this._approachStuckMs = 0;
+    this._approachLastDist = Infinity;
+    this.state.player.autoApproachTarget = target ? { ...target } : null;
+  }
+
+  cancelAutoApproach() {
+    this._approachStuckMs = 0;
+    this._approachLastDist = Infinity;
+    if (this.state.player.autoApproachTarget) {
+      this.state.player.autoApproachTarget = null;
+    }
   }
 
   setMoveInput(moveX, moveY) {
@@ -21,6 +38,7 @@ export class MovementSystem {
       return;
     }
 
+    this.cancelAutoApproach();
     const len = Math.sqrt(lenSq);
     const clampedMag = clamp(len, 0, 1);
     this.state.input.moveX = (moveX / len) * clampedMag;
@@ -49,6 +67,7 @@ export class MovementSystem {
       dirY = vec.y;
     }
 
+    this.cancelAutoApproach();
     p.stamina = Math.max(0, p.stamina - GAME_CONFIG.DODGE_STAMINA_COST);
     p.dodgeDirX = dirX;
     p.dodgeDirY = dirY;
@@ -63,13 +82,13 @@ export class MovementSystem {
     return { ok: true };
   }
 
-  triggerPrimaryAction() {
+  triggerPrimaryAction(actionId = null) {
     const p = this.state.player;
     if (p.actionCooldownMs > 0 || p.state === 'DODGE') {
       return { ok: false, reason: 'COOLDOWN' };
     }
     const attackSpeed = Math.max(0.6, p.derivedStats?.attackSpeed || 1.0);
-    const hasEnemyPriority = Boolean(p.nearbyEnemy) || !p.nearbyTarget;
+    const hasEnemyPriority = (Boolean(p.nearbyEnemy) && !actionId) || !p.nearbyTarget;
     p.actionTimerMs = 180;
     p.actionCooldownMs = hasEnemyPriority
       ? Math.max(220, Math.round(GAME_CONFIG.ACTION_COOLDOWN_MS / attackSpeed))
@@ -77,8 +96,8 @@ export class MovementSystem {
     p.state = 'ACTION';
 
     const target = p.nearbyTarget;
-    const enemyTarget = p.nearbyEnemy || null;
-    const structureTarget = p.nearbyStructure || null;
+    const enemyTarget = actionId ? null : p.nearbyEnemy || null;
+    const structureTarget = actionId ? null : p.nearbyStructure || null;
     this.eventBus.emit('PLAYER_ACTION_TRIGGERED', {
       x: p.x,
       y: p.y,
@@ -86,8 +105,9 @@ export class MovementSystem {
       target,
       enemyTarget,
       structureTarget,
+      actionId,
     });
-    return { ok: true, target, enemyTarget, structureTarget };
+    return { ok: true, target, enemyTarget, structureTarget, actionId };
   }
 
   returnToBase() {
@@ -98,6 +118,8 @@ export class MovementSystem {
     p.y =
       GAME_CONFIG.BASE_CHUNK_Y * GAME_CONFIG.CHUNK_PIXEL_SIZE +
       GAME_CONFIG.CHUNK_PIXEL_SIZE * 0.5;
+    p.prevX = p.x;
+    p.prevY = p.y;
     p.vx = 0;
     p.vy = 0;
     p.dodgeTimerMs = 0;
@@ -114,6 +136,8 @@ export class MovementSystem {
     const p = this.state.player;
     const prevX = p.x;
     const prevY = p.y;
+    p.prevX = prevX;
+    p.prevY = prevY;
 
     if (p.dodgeCooldownMs > 0) {
       p.dodgeCooldownMs = Math.max(0, p.dodgeCooldownMs - dtMs);
@@ -140,6 +164,34 @@ export class MovementSystem {
         p.vy = this.state.input.moveY * speed;
         p.facing = resolveFacing8(this.state.input.moveX, this.state.input.moveY, p.facing);
         p.state = p.actionTimerMs > 0 ? 'ACTION' : 'MOVE';
+      } else if (p.autoApproachTarget) {
+        const target = p.autoApproachTarget;
+        const dx = target.x - p.x;
+        const dy = target.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        const reachPx = target.reachPx || 72;
+
+        if (dist <= reachPx) {
+          p.vx = 0;
+          p.vy = 0;
+          p.state = p.actionTimerMs > 0 ? 'ACTION' : 'IDLE';
+          if (dist > 1) {
+            p.facing = resolveFacing8(dx, dy, p.facing);
+          }
+          p.autoApproachTarget = null;
+          this._approachStuckMs = 0;
+          this._approachLastDist = Infinity;
+          this.eventBus.emit('AUTO_APPROACH_ARRIVED', { target });
+        } else {
+          const speedMult = p.derivedStats?.moveSpeedMultiplier || 1.0;
+          const speed = GAME_CONFIG.PLAYER_SPEED * speedMult;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          p.vx = nx * speed;
+          p.vy = ny * speed;
+          p.facing = resolveFacing8(nx, ny, p.facing);
+          p.state = p.actionTimerMs > 0 ? 'ACTION' : 'MOVE';
+        }
       } else {
         p.vx = 0;
         p.vy = 0;
@@ -168,6 +220,39 @@ export class MovementSystem {
       if (p.x !== prevX || p.y !== prevY) {
         this.worldChunkSystem.syncActiveWindow(false);
         this.state.uiFlags.minimapDirty = true;
+      }
+
+      if (p.autoApproachTarget) {
+        const t = p.autoApproachTarget;
+        const postDist = Math.hypot(t.x - p.x, t.y - p.y);
+        const reachPx = t.reachPx || 72;
+        if (postDist <= reachPx) {
+          p.vx = 0;
+          p.vy = 0;
+          p.state = p.actionTimerMs > 0 ? 'ACTION' : 'IDLE';
+          p.autoApproachTarget = null;
+          this._approachStuckMs = 0;
+          this._approachLastDist = Infinity;
+          this.eventBus.emit('AUTO_APPROACH_ARRIVED', { target: t });
+        } else if (Math.abs(this._approachLastDist - postDist) < 0.75) {
+          this._approachStuckMs += dtMs;
+          if (this._approachStuckMs >= 650) {
+            if (postDist <= 85) {
+              p.vx = 0;
+              p.vy = 0;
+              p.state = 'IDLE';
+              p.autoApproachTarget = null;
+              this._approachStuckMs = 0;
+              this._approachLastDist = Infinity;
+              this.eventBus.emit('AUTO_APPROACH_ARRIVED', { target: t });
+            } else {
+              this.cancelAutoApproach();
+            }
+          }
+        } else {
+          this._approachStuckMs = 0;
+          this._approachLastDist = postDist;
+        }
       }
     }
 
@@ -242,7 +327,16 @@ export class MovementSystem {
 
     const prevId = player.nearbyTarget ? player.nearbyTarget.id : null;
     const nextId = closest ? closest.id : null;
-    if (prevId !== nextId) {
+    const prevActionsSig = player.nearbyTarget ? player.nearbyTarget._actionsSig || '' : '';
+    let nextActionsSig = '';
+    if (closest && closest.actionCharges) {
+      const ch = closest.actionCharges;
+      if (typeof ch.gather_branch === 'number') nextActionsSig += `b${ch.gather_branch}`;
+      if (typeof ch.gather_leaf === 'number') nextActionsSig += `l${ch.gather_leaf}`;
+      if (typeof ch.gather_pebble === 'number') nextActionsSig += `p${ch.gather_pebble}`;
+    }
+
+    if (prevId !== nextId || prevActionsSig !== nextActionsSig) {
       player.nearbyTarget = closest
         ? {
             id: closest.id,
@@ -251,6 +345,8 @@ export class MovementSystem {
             actionType: closest.actionType,
             x: closest.x,
             y: closest.y,
+            actions: this._buildNodeActionsList(closest),
+            _actionsSig: nextActionsSig,
           }
         : null;
       this.state.uiFlags.hudDirty = true;
@@ -276,16 +372,48 @@ export class MovementSystem {
       this.state.uiFlags.hudDirty = true;
     }
 
+    if (player.lockedTargetEnemyId) {
+      const locked = this.state.world.activeEnemies?.get(player.lockedTargetEnemyId);
+      if (!locked || locked.hp <= 0) {
+        player.lockedTargetEnemyId = null;
+      }
+    }
+
+    if (this.state.uiFlags.floatingNodeMenu) {
+      const menu = this.state.uiFlags.floatingNodeMenu;
+      const distMenuSq = distanceSq(player.x, player.y, menu.x, menu.y);
+      const chunk = this.state.world.activeChunks.get(menu.chunkKey);
+      const nodeExists = chunk && chunk.props.some((pr) => pr.id === menu.propId);
+      if (!nodeExists || distMenuSq > 118 * 118) {
+        this.state.uiFlags.floatingNodeMenu = null;
+        this.state.uiFlags.hudDirty = true;
+      }
+    }
+
     let closestEnemy = null;
+    const isRanged = player.derivedStats?.weaponSubtype === 'ranged';
     let closestEnemyDistSq = 92 * 92;
     if (this.state.world.activeEnemies && this.state.world.activeEnemies.size > 0) {
-      for (const enemy of this.state.world.activeEnemies.values()) {
-        if (enemy.hp <= 0) continue;
-        const reach = 86 + (enemy.radius || 16);
-        const dSq = distanceSq(player.x, player.y, enemy.x, enemy.y);
-        if (dSq <= reach * reach && dSq < closestEnemyDistSq) {
-          closestEnemyDistSq = dSq;
-          closestEnemy = enemy;
+      if (player.lockedTargetEnemyId) {
+        const locked = this.state.world.activeEnemies.get(player.lockedTargetEnemyId);
+        if (locked && locked.hp > 0) {
+          const lockReach = isRanged
+            ? (player.derivedStats?.rangePx || 260) + (locked.radius || 16)
+            : 86 + (locked.radius || 16);
+          if (distanceSq(player.x, player.y, locked.x, locked.y) <= lockReach * lockReach) {
+            closestEnemy = locked;
+          }
+        }
+      }
+      if (!closestEnemy) {
+        for (const enemy of this.state.world.activeEnemies.values()) {
+          if (enemy.hp <= 0) continue;
+          const reach = 86 + (enemy.radius || 16);
+          const dSq = distanceSq(player.x, player.y, enemy.x, enemy.y);
+          if (dSq <= reach * reach && dSq < closestEnemyDistSq) {
+            closestEnemyDistSq = dSq;
+            closestEnemy = enemy;
+          }
         }
       }
     }
@@ -304,6 +432,46 @@ export class MovementSystem {
         : null;
       this.state.uiFlags.hudDirty = true;
     }
+  }
+
+  _buildNodeActionsList(node) {
+    const def = getResourceNodeDef(node.kind);
+    if (!def || !Array.isArray(def.gatherActions) || def.gatherActions.length === 0) {
+      return [];
+    }
+    const list = [];
+    for (let i = 0; i < def.gatherActions.length; i += 1) {
+      const act = def.gatherActions[i];
+      if (act.isPrimary) {
+        list.push({
+          id: act.id,
+          labelId: act.labelId,
+          actionType: act.actionType,
+          requiredTool: act.requiredTool || null,
+          isPrimary: true,
+          maxCharges: null,
+          remaining: null,
+        });
+      } else {
+        const maxCharges = act.maxCharges || 1;
+        const remaining =
+          node.actionCharges && typeof node.actionCharges[act.id] === 'number'
+            ? node.actionCharges[act.id]
+            : maxCharges;
+        if (remaining > 0) {
+          list.push({
+            id: act.id,
+            labelId: act.labelId,
+            actionType: act.actionType,
+            requiredTool: act.requiredTool || null,
+            isPrimary: false,
+            maxCharges,
+            remaining,
+          });
+        }
+      }
+    }
+    return list;
   }
 
   _facingToVec(facing) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { GAME_CONFIG } from '../src/game/config/gameConfig.js';
 import { EventBus } from '../src/game/core/EventBus.js';
 import { createInitialGameState } from '../src/game/core/GameState.js';
+import { SimulationClock } from '../src/game/core/SimulationClock.js';
 import { SpatialGrid } from '../src/game/core/SpatialGrid.js';
 import { MovementSystem } from '../src/game/systems/MovementSystem.js';
 import { WorldChunkSystem } from '../src/game/systems/WorldChunkSystem.js';
@@ -85,3 +86,38 @@ test('MovementSystem dodge roll consumes stamina, enforces cooldown, and regener
   assert.equal(state.player.dodgeCooldownMs, 0);
   assert.ok(state.player.stamina > GAME_CONFIG.PLAYER_MAX_STAMINA - GAME_CONFIG.DODGE_STAMINA_COST);
 });
+
+test('MovementSystem tracks prevX/prevY and SimulationClock.getAlpha interpolates sub-step frames cleanly', () => {
+  const state = createInitialGameState();
+  const bus = new EventBus();
+  const grid = new SpatialGrid(128);
+  const world = new WorldChunkSystem(state, grid, bus);
+  world.syncActiveWindow(true);
+  const movement = new MovementSystem(state, grid, world, bus);
+  const clock = new SimulationClock(1000 / 30, 100);
+
+  movement.setMoveInput(1, 0);
+  // First 34ms triggers 1 simulation step, leaving small remainder
+  const steps = clock.advance(34, (dtSec) => {
+    state.player.prevX = state.player.x;
+    state.player.prevY = state.player.y;
+    movement.update(dtSec);
+  });
+  assert.equal(steps, 1);
+  assert.ok(state.player.x > state.player.prevX);
+
+  // Next 16.67ms frame (60Hz) does not trigger a step, alpha advances smoothly
+  const subSteps = clock.advance(16.67, () => {});
+  assert.equal(subSteps, 0);
+  const alpha = clock.getAlpha();
+  assert.ok(alpha > 0.45 && alpha < 0.6, `Expected alpha ~0.52, got ${alpha}`);
+
+  const renderX = state.player.prevX + (state.player.x - state.player.prevX) * alpha;
+  assert.ok(renderX > state.player.prevX && renderX < state.player.x);
+
+  // returnToBase resets prevX/prevY to base coordinates so interpolation doesn't streak
+  movement.returnToBase();
+  assert.equal(state.player.prevX, state.player.x);
+  assert.equal(state.player.prevY, state.player.y);
+});
+

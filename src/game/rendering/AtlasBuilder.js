@@ -72,6 +72,18 @@ function _buildWorldAtlas(scene) {
   _drawWorkbench(ctx, 592, 128);
   tex.add('prop_workbench', 0, 592, 128, 64, 64);
 
+  _drawPrepTable(ctx, 672, 128);
+  tex.add('prop_prep_table', 0, 672, 128, 64, 64);
+
+  _drawIronRock(ctx, 752, 128);
+  tex.add('prop_iron_rock', 0, 752, 128, 64, 64);
+
+  _drawIronVein(ctx, 832, 128);
+  tex.add('prop_iron_vein', 0, 832, 128, 64, 64);
+
+  _drawCoalDeposit(ctx, 912, 128);
+  tex.add('prop_coal_deposit', 0, 912, 128, 64, 64);
+
   // Row 2: Base Building Structures (3/4 Top-Down)
   _drawWoodenFloor(ctx, 112, 240);
   tex.add('bld_floor_wood', 0, 112, 240, 64, 64);
@@ -120,6 +132,9 @@ function _buildActorsAtlas(scene) {
 
   _drawWildBoar(ctx, 128, 96);
   tex.add('enemy_boar', 0, 128, 96, 64, 64);
+
+  _drawDireWolf(ctx, 192, 96);
+  tex.add('enemy_dire_wolf', 0, 192, 96, 64, 64);
 
   tex.refresh();
 }
@@ -318,6 +333,64 @@ function _drawWildBoar(ctx, x, y) {
   // Eye
   ctx.fillStyle = '#ef4444';
   ctx.fillRect(x + 46, y + 28, 3, 3);
+  ctx.restore();
+}
+
+function _drawDireWolf(ctx, x, y) {
+  ctx.save();
+  // Shadow
+  ctx.fillStyle = 'rgba(8, 12, 10, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(x + 32, y + 53, 22, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bushy Tail
+  ctx.fillStyle = '#1f2937';
+  ctx.beginPath();
+  ctx.ellipse(x + 12, y + 36, 10, 5, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legs
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(x + 18, y + 40, 5, 12);
+  ctx.fillRect(x + 26, y + 42, 5, 11);
+  ctx.fillRect(x + 38, y + 40, 5, 12);
+
+  // Darker Alpha Body + Silver Mane
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.ellipse(x + 30, y + 35, 17, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.ellipse(x + 34, y + 30, 12, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Head + Pointed Alpha Ears + Fangs
+  ctx.fillStyle = '#1f2937';
+  ctx.beginPath();
+  ctx.arc(x + 45, y + 26, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(x + 38, y + 20);
+  ctx.lineTo(x + 41, y + 9);
+  ctx.lineTo(x + 45, y + 18);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 45, y + 18);
+  ctx.lineTo(x + 49, y + 9);
+  ctx.lineTo(x + 52, y + 20);
+  ctx.fill();
+
+  // Snout + Fangs + Glowing Crimson Eye
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(x + 49, y + 25, 9, 6);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(x + 52, y + 31, 2, 3);
+  ctx.fillRect(x + 56, y + 31, 2, 3);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(x + 46, y + 22, 3, 3);
   ctx.restore();
 }
 
@@ -549,6 +622,131 @@ function _drawWorkbench(ctx, x, y) {
   ctx.fillRect(x + 18, y + 24, 8, 2);
   ctx.fillStyle = '#d97706';
   ctx.fillRect(x + 36, y + 24, 12, 4);
+  ctx.restore();
+}
+
+function _drawPrepTable(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 12, 0.32)';
+  ctx.fillRect(x + 8, y + 48, 48, 10);
+
+  // Legs
+  ctx.fillStyle = '#473020';
+  ctx.fillRect(x + 12, y + 36, 7, 16);
+  ctx.fillRect(x + 45, y + 36, 7, 16);
+
+  // Table top (treated plank surface)
+  ctx.fillStyle = '#6d4c31';
+  ctx.fillRect(x + 8, y + 18, 48, 22);
+  ctx.fillStyle = '#a47148';
+  ctx.fillRect(x + 10, y + 20, 44, 14);
+  ctx.fillStyle = '#4e3522';
+  ctx.fillRect(x + 8, y + 35, 48, 5);
+
+  // Tanning rack & leather/herb prep bowls
+  ctx.fillStyle = '#9a3412';
+  ctx.fillRect(x + 14, y + 23, 14, 9);
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.arc(x + 38, y + 27, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(x + 46, y + 23, 5, 8);
+  ctx.restore();
+}
+
+function _drawIronRock(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 12, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(x + 32, y + 52, 24, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#414952';
+  ctx.beginPath();
+  ctx.moveTo(x + 12, y + 46);
+  ctx.lineTo(x + 9, y + 28);
+  ctx.lineTo(x + 24, y + 15);
+  ctx.lineTo(x + 45, y + 18);
+  ctx.lineTo(x + 54, y + 34);
+  ctx.lineTo(x + 48, y + 48);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#5e6873';
+  ctx.beginPath();
+  ctx.moveTo(x + 16, y + 29);
+  ctx.lineTo(x + 25, y + 17);
+  ctx.lineTo(x + 42, y + 20);
+  ctx.lineTo(x + 38, y + 32);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dark coal pocket + metallic iron glint
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(x + 20, y + 34, 9, 7);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(x + 32, y + 23, 9, 6);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(x + 34, y + 24, 4, 2);
+  ctx.restore();
+}
+
+function _drawIronVein(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 12, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(x + 32, y + 52, 25, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#474f59';
+  ctx.beginPath();
+  ctx.moveTo(x + 11, y + 46);
+  ctx.lineTo(x + 10, y + 26);
+  ctx.lineTo(x + 24, y + 14);
+  ctx.lineTo(x + 46, y + 17);
+  ctx.lineTo(x + 54, y + 34);
+  ctx.lineTo(x + 48, y + 48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Prominent rusty-silver iron ore veins
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(x + 18, y + 23, 12, 7);
+  ctx.fillRect(x + 34, y + 31, 11, 7);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(x + 20, y + 24, 6, 3);
+  ctx.fillRect(x + 36, y + 32, 5, 3);
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(x + 26, y + 38, 7, 4);
+  ctx.restore();
+}
+
+function _drawCoalDeposit(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 12, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(x + 32, y + 52, 23, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#333942';
+  ctx.beginPath();
+  ctx.moveTo(x + 13, y + 46);
+  ctx.lineTo(x + 12, y + 30);
+  ctx.lineTo(x + 25, y + 18);
+  ctx.lineTo(x + 43, y + 20);
+  ctx.lineTo(x + 52, y + 36);
+  ctx.lineTo(x + 46, y + 48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Glossy black coal seams
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(x + 19, y + 26, 12, 9);
+  ctx.fillRect(x + 33, y + 33, 11, 8);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(x + 21, y + 27, 4, 2);
+  ctx.fillRect(x + 35, y + 34, 4, 2);
   ctx.restore();
 }
 

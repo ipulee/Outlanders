@@ -43,7 +43,7 @@ export class EntityRenderer {
     this.slashFx.setVisible(true);
   }
 
-  sync(playerState, deltaMs) {
+  sync(playerState, deltaMs, renderX = playerState.x, renderY = playerState.y) {
     const frameMap = {
       s: 'player_s',
       se: 'player_s',
@@ -79,9 +79,9 @@ export class EntityRenderer {
       }
     }
 
-    this.shadow.setPosition(playerState.x, playerState.y + 1);
-    this.playerSprite.setPosition(playerState.x, playerState.y + bobY);
-    this.playerSprite.setDepth(playerState.y); // Y-depth sorting by footY
+    this.shadow.setPosition(renderX, renderY + 1);
+    this.playerSprite.setPosition(renderX, renderY + bobY);
+    this.playerSprite.setDepth(renderY); // Y-depth sorting by footY
 
     const activeTarget = playerState.nearbyEnemy || playerState.nearbyStructure || playerState.nearbyTarget;
     if (activeTarget) {

@@ -31,7 +31,90 @@ export const TRAITS_DATA = Object.freeze({
     effectType: 'potency_bonus_pct',
     effectValue: 0.2,
   },
+  trait_tajam: {
+    id: 'trait_tajam',
+    nameId: 'Tajam',
+    descriptionId: 'Meningkatkan daya potong bilah dan kerusakan dasar tebasan.',
+    compatibleCategories: ['weapon', 'tool', 'intermediate'],
+    effectType: 'damage_bonus_pct',
+    effectValue: 0.08,
+  },
+  trait_lentur: {
+    id: 'trait_lentur',
+    nameId: 'Lentur',
+    descriptionId: 'Membuat ayunan lebih responsif dan tidak mudah patah.',
+    compatibleCategories: ['weapon', 'tool', 'armor', 'intermediate'],
+    effectType: 'flex_bonus_pct',
+    effectValue: 0.08,
+  },
+  trait_armor_piercer: {
+    id: 'trait_armor_piercer',
+    nameId: 'Penembus Zirah',
+    descriptionId: 'Evolusi Tajam + Padat: menembus 50% pertahanan musuh dan meningkatkan kerusakan.',
+    compatibleCategories: ['weapon', 'tool', 'intermediate'],
+    effectType: 'armor_penetration_pct',
+    effectValue: 0.5,
+    isEvolved: true,
+    evolvedFrom: ['trait_tajam', 'trait_padat'],
+  },
+  trait_swift_strike: {
+    id: 'trait_swift_strike',
+    nameId: 'Tebasan Kilat',
+    descriptionId: 'Evolusi Ringan + Lentur: mempercepat jeda serangan sebesar 18%.',
+    compatibleCategories: ['weapon', 'tool', 'armor', 'intermediate'],
+    effectType: 'attack_speed_bonus_pct',
+    effectValue: 0.18,
+    isEvolved: true,
+    evolvedFrom: ['trait_ringan', 'trait_lentur'],
+  },
+  trait_serrated_edge: {
+    id: 'trait_serrated_edge',
+    nameId: 'Mata Bergigi Tajam',
+    descriptionId: 'Evolusi Bergerigi + Tajam: menggandakan peluang pendarahan berat pada target.',
+    compatibleCategories: ['weapon', 'tool', 'intermediate'],
+    effectType: 'bleed_chance',
+    effectValue: 0.35,
+    isEvolved: true,
+    evolvedFrom: ['trait_bergerigi', 'trait_tajam'],
+  },
+  trait_vital_essence: {
+    id: 'trait_vital_essence',
+    nameId: 'Inti Vitalitas',
+    descriptionId: 'Evolusi Murni + Padat: memperkuat pemulihan dan ketahanan zirah olahan.',
+    compatibleCategories: ['armor', 'consumable', 'intermediate'],
+    effectType: 'vital_bonus_pct',
+    effectValue: 0.25,
+    isEvolved: true,
+    evolvedFrom: ['trait_murni', 'trait_padat'],
+  },
 });
+
+export const TRAIT_EVOLUTIONS = Object.freeze([
+  Object.freeze({
+    id: 'evo_armor_piercer',
+    requires: Object.freeze(['trait_tajam', 'trait_padat']),
+    resultTraitId: 'trait_armor_piercer',
+    priorityBonus: 1.5,
+  }),
+  Object.freeze({
+    id: 'evo_swift_strike',
+    requires: Object.freeze(['trait_ringan', 'trait_lentur']),
+    resultTraitId: 'trait_swift_strike',
+    priorityBonus: 1.5,
+  }),
+  Object.freeze({
+    id: 'evo_serrated_edge',
+    requires: Object.freeze(['trait_bergerigi', 'trait_tajam']),
+    resultTraitId: 'trait_serrated_edge',
+    priorityBonus: 1.4,
+  }),
+  Object.freeze({
+    id: 'evo_vital_essence',
+    requires: Object.freeze(['trait_murni', 'trait_padat']),
+    resultTraitId: 'trait_vital_essence',
+    priorityBonus: 1.25,
+  }),
+]);
 
 export function getTraitById(traitId) {
   return TRAITS_DATA[traitId] || null;

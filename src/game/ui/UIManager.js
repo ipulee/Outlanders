@@ -64,10 +64,26 @@ export class UIManager {
       getState,
     });
 
-    this.hud.btnOpenInventory.addEventListener('click', () => this._toggleModal('inventory'));
-    this.hud.btnOpenCrafting.addEventListener('click', () => this._toggleModal('crafting'));
-    this.hud.btnOpenEquipment.addEventListener('click', () => this._toggleModal('equipment'));
-    this.hud.btnOpenBuild.addEventListener('click', () => this._toggleBuildMode());
+    this.hud.btnOpenInventory.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._toggleModal('inventory');
+    });
+    this.hud.btnOpenCrafting.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._toggleModal('crafting');
+    });
+    this.hud.btnOpenEquipment.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._toggleModal('equipment');
+    });
+    this.hud.btnOpenBuild.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._toggleBuildMode();
+    });
 
     this.controls = new TouchControls({
       joystickZone: this.hud.joystickZone,
@@ -75,6 +91,8 @@ export class UIManager {
       joystickKnob: this.hud.joystickKnob,
       btnDodge: this.hud.btnDodge,
       btnAction: this.hud.btnAction,
+      secondaryActionsEl: this.hud.elSecondaryActions,
+      floatingMenuEl: this.hud.elFloatingNodeMenu,
       btnQuick1: this.hud.btnQuick1,
       btnQuick2: this.hud.btnQuick2,
       dispatcher,
@@ -95,9 +113,21 @@ export class UIManager {
           this.hud.showToast(UI_TEXT_ID.TOAST_TOOL_TIER_LOW);
         } else if (reason === 'NO_TOOL') {
           this.hud.showToast(UI_TEXT_ID.TOAST_NO_TOOL);
+        } else if (reason === 'ACTION_EXHAUSTED') {
+          this.hud.showToast(UI_TEXT_ID.TOAST_ACTION_EXHAUSTED);
+        }
+      }),
+      eventBus.on('ATTACK_REJECTED', ({ reason }) => {
+        if (reason === 'NO_AMMO') {
+          this.hud.showToast(UI_TEXT_ID.TOAST_NO_ARROWS);
         }
       }),
       eventBus.on('NODE_DEPLETED', ({ overflowQty }) => {
+        if (overflowQty > 0) {
+          this.hud.showToast(UI_TEXT_ID.TOAST_BAG_FULL);
+        }
+      }),
+      eventBus.on('NODE_SECONDARY_GATHERED', ({ overflowQty }) => {
         if (overflowQty > 0) {
           this.hud.showToast(UI_TEXT_ID.TOAST_BAG_FULL);
         }
@@ -170,7 +200,26 @@ export class UIManager {
     ];
   }
 
+  isAnyModalOpen() {
+    return (
+      Boolean(this.hud.settingsModal?.classList?.contains('open')) ||
+      this.inventoryModal.isOpen() ||
+      this.craftingModal.isOpen() ||
+      this.equipmentModal.isOpen() ||
+      this.baseModal.isChestOpen()
+    );
+  }
+
+  _clearFloatingMenu() {
+    const state = this.getState();
+    if (state?.uiFlags?.floatingNodeMenu) {
+      state.uiFlags.floatingNodeMenu = null;
+      state.uiFlags.hudDirty = true;
+    }
+  }
+
   _closeAllModals() {
+    this._clearFloatingMenu();
     this.hud.closeSettings();
     this.inventoryModal.close();
     this.craftingModal.close();
@@ -183,11 +232,14 @@ export class UIManager {
     const nextActive = typeof forcedActive === 'boolean' ? forcedActive : !currentlyActive;
     if (nextActive) {
       this._closeAllModals();
+    } else {
+      this._clearFloatingMenu();
     }
     this.dispatcher.dispatch('TOGGLE_BUILD_MODE', { active: nextActive });
   }
 
   _toggleModal(which) {
+    this._clearFloatingMenu();
     this.hud.closeSettings();
     this.baseModal.closeChest();
     if (which === 'inventory') {

@@ -55,6 +55,9 @@ export class EnemyAISystem {
         for (const [enemyId, enemy] of this.state.world.activeEnemies.entries()) {
           if (enemy.chunkKey === chunkKey) {
             this.state.world.activeEnemies.delete(enemyId);
+            if (this.state.player.lockedTargetEnemyId === enemyId) {
+              this.state.player.lockedTargetEnemyId = null;
+            }
           }
         }
       }
@@ -75,12 +78,7 @@ export class EnemyAISystem {
     }
 
     const rng = createSeededRng(hash2D(this.state.world.seed ^ 0x5f3759df, chunk.cx, chunk.cy));
-    const isOuter =
-      chunk.cx <= 0 ||
-      chunk.cy <= 0 ||
-      chunk.cx >= GAME_CONFIG.WORLD_CHUNKS_X - 1 ||
-      chunk.cy >= GAME_CONFIG.WORLD_CHUNKS_Y - 1;
-
+    const isOuter = chunk.zoneId === 'deep_forest' || chunk.zoneId === 'iron_hills';
     const spawnCount = isOuter ? 3 : 2;
     const pad = 120;
 
@@ -94,12 +92,17 @@ export class EnemyAISystem {
         this._respawnQueue.delete(id);
       }
 
-      const enemyTypeId =
-        isOuter && i === 0 && rng() > 0.35
-          ? 'enemy_wild_boar'
-          : rng() > 0.72
-          ? 'enemy_wild_boar'
-          : 'enemy_forest_wolf';
+      let enemyTypeId = 'enemy_forest_wolf';
+      if (chunk.zoneId === 'deep_forest') {
+        if (i === 0) enemyTypeId = 'enemy_wild_boar';
+        else if (i === 1 && rng() > 0.35) enemyTypeId = 'enemy_dire_wolf';
+        else enemyTypeId = rng() > 0.55 ? 'enemy_wild_boar' : 'enemy_forest_wolf';
+      } else if (chunk.zoneId === 'iron_hills') {
+        if (i === 0) enemyTypeId = 'enemy_dire_wolf';
+        else enemyTypeId = rng() > 0.45 ? 'enemy_wild_boar' : 'enemy_dire_wolf';
+      } else {
+        enemyTypeId = rng() > 0.68 ? 'enemy_wild_boar' : 'enemy_forest_wolf';
+      }
 
       const sx = chunk.originX + pad + rng() * (GAME_CONFIG.CHUNK_PIXEL_SIZE - pad * 2);
       const sy = chunk.originY + pad + rng() * (GAME_CONFIG.CHUNK_PIXEL_SIZE - pad * 2);
@@ -137,16 +140,28 @@ export class EnemyAISystem {
       attackRange: def.attackRange,
       telegraphSec: def.telegraphSec,
       attackCooldownSec: def.attackCooldownSec,
+      attackBehavior: def.attackBehavior || 'melee',
+      chargeDistance: def.chargeDistance || 0,
+      chargeSpeed: def.chargeSpeed || 0,
+      comboHits: def.comboHits || 1,
+      comboIntervalSec: def.comboIntervalSec || 0.35,
       facing: 's',
-      aiState: 'PATROL', // PATROL | CHASE | TELEGRAPH | ATTACK | COOLDOWN | RETURN
+      aiState: 'PATROL', // PATROL | CHASE | TELEGRAPH | CHARGE | ATTACK | COOLDOWN | RETURN
       patrolTargetX: x,
       patrolTargetY: y,
       patrolWaitMs: 900,
       telegraphTimerMs: 0,
       telegraphTotalMs: def.telegraphSec * 1000,
+      telegraphStartX: x,
+      telegraphStartY: y,
       telegraphX: x,
       telegraphY: y,
       telegraphRadius: 42,
+      chargeDirX: 0,
+      chargeDirY: 0,
+      chargeTimerMs: 0,
+      chargeHitApplied: false,
+      comboRemaining: 0,
       cooldownTimerMs: 0,
       hitFlashMs: 0,
       bleedTicksLeft: 0,
@@ -259,13 +274,38 @@ export class EnemyAISystem {
             enemy.aiState = 'TELEGRAPH';
             enemy.telegraphTotalMs = enemy.telegraphSec * 1000;
             enemy.telegraphTimerMs = enemy.telegraphTotalMs;
-            enemy.telegraphX = p.x;
-            enemy.telegraphY = p.y;
-            enemy.facing = resolveFacing8(p.x - enemy.x, p.y - enemy.y, enemy.facing);
+            enemy.telegraphStartX = enemy.x;
+            enemy.telegraphStartY = enemy.y;
+            enemy.comboRemaining = Math.max(0, (enemy.comboHits || 1) - 1);
+
+            if (enemy.attackBehavior === 'charge') {
+              const len = Math.max(1, distToPlayer);
+              enemy.chargeDirX = pdx / len;
+              enemy.chargeDirY = pdy / len;
+              const chargeDist = enemy.chargeDistance || 155;
+              enemy.telegraphX = clamp(
+                enemy.x + enemy.chargeDirX * chargeDist,
+                enemy.radius + 8,
+                this._maxWorldX - enemy.radius - 8
+              );
+              enemy.telegraphY = clamp(
+                enemy.y + enemy.chargeDirY * chargeDist,
+                enemy.radius + 8,
+                this._maxWorldY - enemy.radius - 8
+              );
+            } else {
+              enemy.telegraphX = p.x;
+              enemy.telegraphY = p.y;
+            }
+
+            enemy.facing = resolveFacing8(pdx, pdy, enemy.facing);
             this.eventBus?.emit('ENEMY_TELEGRAPH_START', {
               enemyId: enemy.id,
               x: enemy.telegraphX,
               y: enemy.telegraphY,
+              startX: enemy.telegraphStartX,
+              startY: enemy.telegraphStartY,
+              attackBehavior: enemy.attackBehavior,
               radius: enemy.telegraphRadius,
             });
             break;
@@ -277,12 +317,65 @@ export class EnemyAISystem {
         case 'TELEGRAPH': {
           enemy.telegraphTimerMs -= dtMs;
           if (enemy.telegraphTimerMs <= 0) {
-            enemy.aiState = 'ATTACK';
-            const hitRadius = enemy.telegraphRadius + p.radius;
-            const dSq = distanceSq(p.x, p.y, enemy.telegraphX, enemy.telegraphY);
-            if (!playerInSafeZone && dSq <= hitRadius * hitRadius && this.combatSystem) {
-              this.combatSystem.applyDamageToPlayer(enemy.damage, nowMs, enemy);
+            if (enemy.attackBehavior === 'charge') {
+              enemy.aiState = 'CHARGE';
+              const chargeDist = enemy.chargeDistance || 155;
+              const chargeSpeed = Math.max(120, enemy.chargeSpeed || 390);
+              enemy.chargeTimerMs = Math.round((chargeDist / chargeSpeed) * 1000);
+              enemy.chargeHitApplied = false;
+            } else {
+              enemy.aiState = 'ATTACK';
+              const hitRadius = enemy.telegraphRadius + p.radius;
+              const dSq = distanceSq(p.x, p.y, enemy.telegraphX, enemy.telegraphY);
+              if (!playerInSafeZone && dSq <= hitRadius * hitRadius && this.combatSystem) {
+                this.combatSystem.applyDamageToPlayer(enemy.damage, nowMs, enemy);
+              }
+              if (enemy.comboRemaining > 0 && !playerInSafeZone) {
+                enemy.comboRemaining -= 1;
+                enemy.aiState = 'TELEGRAPH';
+                enemy.telegraphTotalMs = (enemy.comboIntervalSec || 0.35) * 1000;
+                enemy.telegraphTimerMs = enemy.telegraphTotalMs;
+                enemy.telegraphStartX = enemy.x;
+                enemy.telegraphStartY = enemy.y;
+                enemy.telegraphX = p.x;
+                enemy.telegraphY = p.y;
+                enemy.facing = resolveFacing8(p.x - enemy.x, p.y - enemy.y, enemy.facing);
+              } else {
+                enemy.aiState = 'COOLDOWN';
+                enemy.cooldownTimerMs = enemy.attackCooldownSec * 1000;
+              }
             }
+          }
+          break;
+        }
+
+        case 'CHARGE': {
+          enemy.chargeTimerMs -= dtMs;
+          const step = (enemy.chargeSpeed || 390) * dtSec;
+          const nextX = enemy.x + enemy.chargeDirX * step;
+          const nextY = enemy.y + enemy.chargeDirY * step;
+
+          if (this.isInsideSafeZone(nextX, nextY, enemy.radius + 8)) {
+            enemy.aiState = 'RETURN';
+            break;
+          }
+
+          enemy.x = clamp(nextX, enemy.radius + 8, this._maxWorldX - enemy.radius - 8);
+          enemy.y = clamp(nextY, enemy.radius + 8, this._maxWorldY - enemy.radius - 8);
+          this._resolveEnemyObstacles(enemy);
+
+          const contactRadius = enemy.radius + p.radius + 10;
+          if (
+            !enemy.chargeHitApplied &&
+            !playerInSafeZone &&
+            distanceSq(enemy.x, enemy.y, p.x, p.y) <= contactRadius * contactRadius &&
+            this.combatSystem
+          ) {
+            enemy.chargeHitApplied = true;
+            this.combatSystem.applyDamageToPlayer(enemy.damage, nowMs, enemy);
+          }
+
+          if (enemy.chargeTimerMs <= 0) {
             enemy.aiState = 'COOLDOWN';
             enemy.cooldownTimerMs = enemy.attackCooldownSec * 1000;
           }

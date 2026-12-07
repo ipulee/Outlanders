@@ -67,6 +67,40 @@ export const ICON_SVG_MAP = {
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="#ea580c" fill-opacity="0.5" stroke="#fbbf24" stroke-width="1.8"><path d="M12 3s5 5 5 9a5 5 0 1 1-10 0c0-4 5-9 5-9z"/><path d="M5 20l14-2M5 18l14 2" stroke="#b47b4e"/></svg>',
   icon_bld_workbench:
     '<svg viewBox="0 0 24 24" width="22" height="22" fill="#7e5a3b" fill-opacity="0.65" stroke="#cbd5e1" stroke-width="1.8"><rect x="4" y="7" width="16" height="5" rx="1"/><path d="M6 12v7M18 12v7"/></svg>',
+  icon_bld_prep_table:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#855e3d" fill-opacity="0.65" stroke="#34d399" stroke-width="1.8"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M6 12v7M18 12v7"/><path d="M9 5h6v3H9z" fill="#34d399" fill-opacity="0.35"/></svg>',
+  icon_reinforced_handle:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#d97706" stroke-width="2.2"><path d="M6 18L18 6"/><path d="M8 14l2 2M11 11l2 2M14 8l2 2" stroke="#fde68a" stroke-width="1.8"/></svg>',
+  icon_cured_leather:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#9a3412" fill-opacity="0.55" stroke="#fbbf24" stroke-width="1.8"><path d="M7 5l5 2 5-2 2 5-2 4 2 5-7-2-7 2 2-5-2-4z"/><path d="M9 11h6M9 14h6" stroke="#fde68a" stroke-width="1.3"/></svg>',
+  icon_iron_ore:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#475569" fill-opacity="0.6" stroke="#94a3b8" stroke-width="2"><polygon points="6,17 5,10 12,5 19,10 17,18"/><circle cx="11" cy="11" r="1.5" fill="#e2e8f0"/><circle cx="14" cy="14" r="1.3" fill="#cbd5e1"/></svg>',
+  icon_coal:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#1e293b" fill-opacity="0.9" stroke="#64748b" stroke-width="2"><polygon points="6,17 4,11 10,5 18,8 19,16 12,19"/><path d="M9 10l3-2" stroke="#94a3b8" stroke-width="1.4"/></svg>',
+  icon_iron_ingot:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#94a3b8" fill-opacity="0.6" stroke="#e2e8f0" stroke-width="2"><polygon points="4,16 8,8 20,8 16,16"/></svg>',
+  icon_steel_ingot:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#38bdf8" fill-opacity="0.4" stroke="#bae6fd" stroke-width="2"><polygon points="4,16 8,8 20,8 16,16"/><path d="M9 11h7" stroke="#f8fafc" stroke-width="1.5"/></svg>',
+  icon_iron_axe:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#94a3b8" fill-opacity="0.45" stroke="#e2e8f0" stroke-width="2"><path d="M14 5l5 5-6 6-5-5z"/><path d="M4 20l8-8" stroke="#d97706"/></svg>',
+  icon_iron_pickaxe:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#e2e8f0" stroke-width="2.2"><path d="M5 7c4-3 10-3 14 2"/><path d="M4 20l9-9" stroke="#d97706"/></svg>',
+  icon_iron_sword:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#e2e8f0" stroke-width="2"><path d="M19 5l-9 9-2-2 9-9z" fill="#94a3b8" fill-opacity="0.45"/><path d="M6 12l6 6"/><path d="M4 20l4-4" stroke="#d97706"/></svg>',
+  icon_steel_blade:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#bae6fd" stroke-width="2"><path d="M20 4l-10 10-2-2 10-10z" fill="#38bdf8" fill-opacity="0.4"/><path d="M6 12l6 6"/><path d="M4 20l4-4" stroke="#fbbf24"/></svg>',
+  icon_cured_leather_vest:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#9a3412" fill-opacity="0.55" stroke="#fbbf24" stroke-width="2"><path d="M7 5l5 2 5-2 3 4-3 2v8H7v-8L4 9z"/><path d="M12 7v12" stroke="#fde68a" stroke-width="1.4"/></svg>',
+  icon_wolf_fang:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#f8fafc" fill-opacity="0.7" stroke="#cbd5e1" stroke-width="1.8"><path d="M8 4c5 3 8 9 7 16-4-4-7-10-7-16z"/></svg>',
+  icon_wooden_arrow:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#d97706" stroke-width="2"><path d="M5 19L18 6"/><path d="M14 6h4v4" stroke="#e2e8f0"/><path d="M5 19l1-3m-1 3l3-1" stroke="#fca5a5"/></svg>',
+  icon_hunting_bow:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#b47b4e" stroke-width="2.2"><path d="M7 4c8 4 8 12 0 16"/><path d="M7 4v16" stroke="#cbd5e1" stroke-width="1.3"/><path d="M5 12h14" stroke="#fde68a" stroke-width="1.6"/></svg>',
+  icon_branch:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#b47b4e" stroke-width="2"><path d="M5 19L19 5"/><path d="M11 13l5 1"/><path d="M13 11l-1-5"/></svg>',
+  icon_leaf:
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="#22c55e" fill-opacity="0.35" stroke="#4ade80" stroke-width="2"><path d="M5 19C5 10 11 5 19 5c0 8-5 14-14 14z"/><path d="M5 19L15 9"/></svg>',
 };
 
 export function getItemIconSvg(iconKey) {

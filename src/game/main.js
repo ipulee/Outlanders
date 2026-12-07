@@ -4,8 +4,10 @@ import { createPhaserConfig } from './config/phaserConfig.js';
 import { CommandDispatcher } from './core/CommandDispatcher.js';
 import { EventBus } from './core/EventBus.js';
 import { createInitialGameState } from './core/GameState.js';
+import { resolveFacing8 } from './core/MathUtils.js';
 import { SimulationClock } from './core/SimulationClock.js';
 import { SpatialGrid } from './core/SpatialGrid.js';
+import { getResourceNodeDef } from './data/entities.js';
 import { IndexedDBClient } from './persistence/IndexedDBClient.js';
 import { SaveManager } from './persistence/SaveManager.js';
 import { BaseRenderer } from './rendering/BaseRenderer.js';
@@ -129,33 +131,130 @@ export async function bootstrapGame() {
     return res;
   });
 
-  dispatcher.register('TRIGGER_ACTION', () => {
+  const executeStructureInteraction = (s) => {
+    if (!s) return { ok: false, reason: 'NO_STRUCTURE' };
+    if (s.category === 'door') {
+      const res = baseBuildingSystem.toggleDoor(s.structureId || s.id);
+      if (res.ok) saveManager.flushDirty();
+      return res;
+    }
+    if (s.category === 'storage') {
+      eventBus.emit('OPEN_CHEST', { structureId: s.structureId || s.id });
+      return { ok: true, structureId: s.structureId || s.id };
+    }
+    if (s.category === 'station') {
+      eventBus.emit('OPEN_CRAFTING_STATION', { station: s.stationType || 'workbench' });
+      return { ok: true, station: s.stationType };
+    }
+    return { ok: false, reason: 'NOT_INTERACTIVE' };
+  };
+
+  const executeNodeInteraction = (node, chunkKey, actionId = null) => {
+    const p = gameState.player;
+    p.facing = resolveFacing8(node.x - p.x, node.y - p.y, p.facing);
+    p.actionTimerMs = 180;
+    p.state = 'ACTION';
+    eventBus.emit('PLAYER_ACTION_TRIGGERED', {
+      x: p.x,
+      y: p.y,
+      facing: p.facing,
+      target: { id: node.id, chunkKey, kind: node.kind, x: node.x, y: node.y },
+      actionId,
+    });
+    return gatheringSystem.interactWithTarget(
+      { id: node.id, chunkKey, kind: node.kind, x: node.x, y: node.y },
+      Date.now(),
+      actionId
+    );
+  };
+
+  eventBus.on('AUTO_APPROACH_ARRIVED', ({ target }) => {
+    if (!target) return;
+    if (target.kind === 'structure') {
+      executeStructureInteraction(target);
+      return;
+    }
+    if (target.kind === 'node') {
+      const chunk = gameState.world.activeChunks.get(target.chunkKey);
+      const node = chunk?.props?.find((pr) => pr.id === target.id);
+      if (!node) return;
+      if (target.actionId) {
+        executeNodeInteraction(node, target.chunkKey, target.actionId);
+        return;
+      }
+      const def = getResourceNodeDef(node.kind);
+      const actions = gatheringSystem.getAvailableActionsForNode(node);
+      if (target.openMenu && def?.gatherActions?.length > 1 && actions.length > 0) {
+        gameState.uiFlags.floatingNodeMenu = {
+          propId: node.id,
+          chunkKey: target.chunkKey,
+          kind: node.kind,
+          title: def.nameId,
+          x: node.x,
+          y: node.y,
+          actions,
+        };
+        gameState.uiFlags.hudDirty = true;
+      } else {
+        executeNodeInteraction(node, target.chunkKey, null);
+      }
+    }
+  });
+
+  dispatcher.register('EXECUTE_FLOATING_ACTION', ({ actionId } = {}) => {
+    const menu = gameState.uiFlags.floatingNodeMenu;
+    gameState.uiFlags.floatingNodeMenu = null;
+    gameState.uiFlags.hudDirty = true;
+    if (!menu || !actionId) return { ok: false, reason: 'NO_MENU' };
+
+    const chunk = gameState.world.activeChunks.get(menu.chunkKey);
+    const node = chunk?.props?.find((pr) => pr.id === menu.propId);
+    if (!node) return { ok: false, reason: 'NODE_MISSING' };
+
+    const dist = Math.hypot(node.x - gameState.player.x, node.y - gameState.player.y);
+    if (dist <= 85) {
+      return executeNodeInteraction(node, menu.chunkKey, actionId);
+    }
+
+    movementSystem.setAutoApproachTarget({
+      kind: 'node',
+      id: node.id,
+      chunkKey: menu.chunkKey,
+      nodeKind: node.kind,
+      actionId,
+      x: node.x,
+      y: node.y,
+      reachPx: 72,
+    });
+    return { ok: true, approaching: true };
+  });
+
+  dispatcher.register('TRIGGER_ACTION', (payload = {}) => {
+    if (gameState.uiFlags.floatingNodeMenu) {
+      gameState.uiFlags.floatingNodeMenu = null;
+      gameState.uiFlags.hudDirty = true;
+    }
+
     if (gameState.base?.buildMode?.active) {
       const res = baseBuildingSystem.placeStructure();
       if (res.ok) saveManager.flushDirty();
       return res;
     }
 
-    const actionRes = movementSystem.triggerPrimaryAction();
+    const actionId = payload?.actionId || null;
+    const actionRes = movementSystem.triggerPrimaryAction(actionId);
     if (!actionRes.ok) return actionRes;
+    if (actionId) {
+      if (actionRes.target) {
+        return gatheringSystem.interactWithTarget(actionRes.target, Date.now(), actionId);
+      }
+      return { ok: false, reason: 'NO_TARGET' };
+    }
     if (actionRes.enemyTarget) {
       return combatSystem.performPlayerAttack(Date.now(), { bypassCooldown: true });
     }
     if (actionRes.structureTarget) {
-      const s = actionRes.structureTarget;
-      if (s.category === 'door') {
-        const res = baseBuildingSystem.toggleDoor(s.id);
-        if (res.ok) saveManager.flushDirty();
-        return res;
-      }
-      if (s.category === 'storage') {
-        eventBus.emit('OPEN_CHEST', { structureId: s.id });
-        return { ok: true, structureId: s.id };
-      }
-      if (s.category === 'station') {
-        eventBus.emit('OPEN_CRAFTING_STATION', { station: s.stationType || 'workbench' });
-        return { ok: true, station: s.stationType };
-      }
+      return executeStructureInteraction(actionRes.structureTarget);
     }
     if (actionRes.target) {
       return gatheringSystem.interactWithTarget(actionRes.target);
@@ -299,6 +398,8 @@ export async function bootstrapGame() {
     simulationClock,
     saveManager,
     uiManager,
+    executeStructureInteraction,
+    executeNodeInteraction,
     BaseRenderer,
     BuildPreviewRenderer,
     ChunkRenderer,

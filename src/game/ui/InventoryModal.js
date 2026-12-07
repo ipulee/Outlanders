@@ -1,9 +1,18 @@
+import { getActiveAttributeKeys } from '../core/AttributeUtils.js';
 import { UI_TEXT_ID } from '../data/i18n_id.js';
-import { QUALITY_TIERS } from '../data/materials.js';
+import { QUALITY_TIERS, getMaterialDomain } from '../data/materials.js';
 import { getTraitById } from '../data/traits.js';
 import { getItemIconSvg } from './ItemIcons.js';
+import { bindSafeBackdropClose } from './modalUtils.js';
 
 const SORT_CYCLE = ['category', 'name', 'quality'];
+const ATTRIBUTE_LABEL_MAP = {
+  kekerasan: UI_TEXT_ID.ATTR_KEKERASAN,
+  ketangguhan: UI_TEXT_ID.ATTR_KETANGGUHAN,
+  ketajaman: UI_TEXT_ID.ATTR_KETAJAMAN,
+  kelenturan: UI_TEXT_ID.ATTR_KELENTURAN,
+  kemurnian: UI_TEXT_ID.ATTR_KEMURNIAN,
+};
 
 export class InventoryModal {
   constructor(backdropEl, dispatcher, inventorySystem, getState) {
@@ -12,6 +21,7 @@ export class InventoryModal {
     this.inventorySystem = inventorySystem;
     this.getState = getState;
     this.selectedInstanceId = null;
+    this._openedAtMs = 0;
 
     this._renderScaffold();
     this._cacheElements();
@@ -56,10 +66,16 @@ export class InventoryModal {
   }
 
   _bindEvents() {
-    this.btnClose.addEventListener('click', () => this.close());
-    this.backdropEl.addEventListener('click', (e) => {
-      if (e.target === this.backdropEl) this.close();
+    this.btnClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
     });
+    bindSafeBackdropClose(
+      this.backdropEl,
+      () => this._openedAtMs,
+      () => this.close()
+    );
 
     this.btnSort.addEventListener('click', () => {
       const state = this.getState();
@@ -85,6 +101,7 @@ export class InventoryModal {
   }
 
   open() {
+    this._openedAtMs = Date.now();
     this.backdropEl.classList.add('open');
     this.backdropEl.setAttribute('aria-hidden', 'false');
     this.render();
@@ -179,7 +196,8 @@ export class InventoryModal {
         .map((tid) => {
           const def = getTraitById(tid);
           if (!def) return '';
-          return `<div><span class="trait-item-name">${def.nameId}</span> — <span class="inv-detail-meta">${def.descriptionId}</span></div>`;
+          const evoBadge = def.isEvolved ? ' <span class="trait-evolved-tag">Evolusi</span>' : '';
+          return `<div><span class="trait-item-name${def.isEvolved ? ' evolved' : ''}">${def.nameId}</span>${evoBadge} — <span class="inv-detail-meta">${def.descriptionId}</span></div>`;
         })
         .join('');
     }
@@ -190,6 +208,7 @@ export class InventoryModal {
       const parts = [];
       if (typeof ds.damage === 'number' && ds.damage > 0) parts.push(`${UI_TEXT_ID.STAT_DAMAGE}: ${ds.damage}`);
       if (typeof ds.toolPower === 'number' && ds.toolPower > 0) parts.push(`${UI_TEXT_ID.STAT_TOOL_POWER}: ${ds.toolPower}`);
+      if (typeof ds.rangePx === 'number' && ds.rangePx > 0) parts.push(`Jangkauan: ${ds.rangePx} px`);
       if (typeof ds.defense === 'number') parts.push(`${UI_TEXT_ID.STAT_DEFENSE}: +${ds.defense}`);
       if (typeof ds.bonusMaxHp === 'number' && ds.bonusMaxHp > 0) parts.push(`${UI_TEXT_ID.STAT_MAX_HP}: +${ds.bonusMaxHp}`);
       if (typeof ds.extraSlots === 'number' && ds.extraSlots > 0) parts.push(`${UI_TEXT_ID.STAT_BAG_CAP}: +${ds.extraSlots}`);
@@ -198,9 +217,25 @@ export class InventoryModal {
       }
     }
 
+    const domain = item.attributeDomain ? getMaterialDomain(item.attributeDomain) : null;
+    const domainBadgeHtml = domain
+      ? `<span class="domain-badge domain-${domain.id}">${domain.labelId}</span>`
+      : '';
+
+    const activeAttrKeys = getActiveAttributeKeys(item);
+    const attrRowsHtml = activeAttrKeys
+      .map((key) => {
+        const label = ATTRIBUTE_LABEL_MAP[key] || key;
+        return `<div class="attr-row"><span>${label}</span><span>${Number(attrs[key] || 0).toFixed(2)}</span></div>`;
+      })
+      .join('');
+
     this.elDetail.innerHTML = `
       <div>
-        <h3 class="inv-detail-title tier-${item.qualityTier}">${item.nameId}</h3>
+        <div class="inv-detail-title-row">
+          <h3 class="inv-detail-title tier-${item.qualityTier}">${item.nameId}</h3>
+          ${domainBadgeHtml}
+        </div>
         <div class="inv-detail-meta">${typeLabel} · Kualitas ${tierInfo.nameId} · Jumlah ${item.quantity}</div>
         ${durHtml}
         ${gearStatsHtml}
@@ -209,11 +244,7 @@ export class InventoryModal {
       <div>
         <h4 class="inv-section-heading">${UI_TEXT_ID.INV_ATTR_TITLE}</h4>
         <div class="attr-table">
-          <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KEKERASAN}</span><span>${Number(attrs.kekerasan || 0).toFixed(2)}</span></div>
-          <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KETANGGUHAN}</span><span>${Number(attrs.ketangguhan || 0).toFixed(2)}</span></div>
-          <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KETAJAMAN}</span><span>${Number(attrs.ketajaman || 0).toFixed(2)}</span></div>
-          <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KELENTURAN}</span><span>${Number(attrs.kelenturan || 0).toFixed(2)}</span></div>
-          <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KEMURNIAN}</span><span>${Number(attrs.kemurnian || 0).toFixed(2)}</span></div>
+          ${attrRowsHtml}
         </div>
       </div>
       <div>

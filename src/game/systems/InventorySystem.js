@@ -73,6 +73,9 @@ export class InventorySystem {
         containerId: 'player_bag',
         slotIndex: freeSlot,
         quantity: chunkQty,
+        activeAttributes: Array.isArray(itemInstance.activeAttributes)
+          ? [...itemInstance.activeAttributes]
+          : undefined,
         attributes: { ...itemInstance.attributes },
         traits: [...itemInstance.traits],
         derivedStats: itemInstance.derivedStats ? { ...itemInstance.derivedStats } : undefined,

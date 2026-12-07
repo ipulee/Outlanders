@@ -1,3 +1,5 @@
+import { UI_TEXT_ID } from './i18n_id.js';
+
 export const BUILDINGS_DATA = Object.freeze({
   bld_wooden_floor: {
     id: 'bld_wooden_floor',
@@ -147,6 +149,32 @@ export const BUILDINGS_DATA = Object.freeze({
     refundQty: 3,
     spriteKey: 'prop_workbench',
     iconKey: 'icon_bld_workbench',
+  },
+  bld_workbench_prep: {
+    id: 'bld_workbench_prep',
+    nameId: UI_TEXT_ID.BLD_PREP_TABLE_NAME,
+    descriptionId: UI_TEXT_ID.BLD_PREP_TABLE_DESC,
+    category: 'station',
+    layer: 'object',
+    tileWidth: 1,
+    tileHeight: 1,
+    requiresFloor: false,
+    blocksMovement: true,
+    isTallOccluder: false,
+    occluderWidth: 0,
+    occluderHeight: 0,
+    colliderRadius: 22,
+    storageSlots: 0,
+    stationType: 'prep_table',
+    cost: [
+      { acceptedCategories: ['wood', 'plank'], labelId: 'Kayu / Papan', qty: 4 },
+      { acceptedCategories: ['fiber'], labelId: 'Serat', qty: 2 },
+      { acceptedCategories: ['stone'], labelId: 'Batu', qty: 2 },
+    ],
+    refundMaterialId: 'mat_softwood',
+    refundQty: 2,
+    spriteKey: 'prop_prep_table',
+    iconKey: 'icon_bld_prep_table',
   },
 });
 

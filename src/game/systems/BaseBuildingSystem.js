@@ -390,6 +390,9 @@ export class BaseBuildingSystem {
           containerId,
           slotIndex: freeSlot,
           quantity: remaining,
+          activeAttributes: Array.isArray(srcItem.activeAttributes)
+            ? [...srcItem.activeAttributes]
+            : undefined,
           attributes: { ...srcItem.attributes },
           traits: [...(srcItem.traits || [])],
           derivedStats: srcItem.derivedStats ? { ...srcItem.derivedStats } : undefined,
@@ -433,6 +436,9 @@ export class BaseBuildingSystem {
       ...chestItem,
       instanceId: takeQty === chestItem.quantity ? chestItem.instanceId : generateInstanceId('itm'),
       quantity: takeQty,
+      activeAttributes: Array.isArray(chestItem.activeAttributes)
+        ? [...chestItem.activeAttributes]
+        : undefined,
       attributes: { ...chestItem.attributes },
       traits: [...(chestItem.traits || [])],
       derivedStats: chestItem.derivedStats ? { ...chestItem.derivedStats } : undefined,

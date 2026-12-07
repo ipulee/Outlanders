@@ -13,6 +13,8 @@ export function createInitialGameState() {
       id: 'active_player',
       x: spawnX,
       y: spawnY,
+      prevX: spawnX,
+      prevY: spawnY,
       vx: 0,
       vy: 0,
       radius: GAME_CONFIG.PLAYER_RADIUS,
@@ -42,6 +44,8 @@ export function createInitialGameState() {
       nearbyTarget: null,
       nearbyEnemy: null,
       nearbyStructure: null,
+      lockedTargetEnemyId: null,
+      autoApproachTarget: null,
       craftLevel: 0,
       equipment: {
         weapon: null,
@@ -101,6 +105,7 @@ export function createInitialGameState() {
       minimapDirty: true,
       inventoryDirty: true,
       buildDirty: true,
+      floatingNodeMenu: null,
     },
     dirtyStores: {
       player: false,

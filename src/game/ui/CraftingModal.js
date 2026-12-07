@@ -1,8 +1,10 @@
+import { ATTRIBUTE_KEYS, getActiveAttributeKeys } from '../core/AttributeUtils.js';
 import { UI_TEXT_ID } from '../data/i18n_id.js';
-import { QUALITY_TIERS } from '../data/materials.js';
+import { QUALITY_TIERS, getMaterialDomain } from '../data/materials.js';
 import { CRAFTING_STATIONS, getAllRecipes, getRecipeById } from '../data/recipes.js';
 import { getTraitById } from '../data/traits.js';
 import { getItemIconSvg } from './ItemIcons.js';
+import { bindSafeBackdropClose } from './modalUtils.js';
 
 const ROLE_LABEL_MAP = {
   KOMPONEN_UTAMA: UI_TEXT_ID.CRAFT_ROLE_PRIMARY,
@@ -10,6 +12,15 @@ const ROLE_LABEL_MAP = {
   KOMPONEN_PENGIKAT: UI_TEXT_ID.CRAFT_ROLE_BINDING,
   BAHAN_OLAHAN_DASAR: UI_TEXT_ID.CRAFT_ROLE_BASE,
   KATALIS_PEMBAKAR: UI_TEXT_ID.CRAFT_ROLE_FUEL,
+  FLUKS_MINERAL: UI_TEXT_ID.CRAFT_ROLE_FLUX,
+};
+
+const ATTRIBUTE_LABEL_MAP = {
+  kekerasan: UI_TEXT_ID.ATTR_KEKERASAN,
+  ketangguhan: UI_TEXT_ID.ATTR_KETANGGUHAN,
+  ketajaman: UI_TEXT_ID.ATTR_KETAJAMAN,
+  kelenturan: UI_TEXT_ID.ATTR_KELENTURAN,
+  kemurnian: UI_TEXT_ID.ATTR_KEMURNIAN,
 };
 
 export class CraftingModal {
@@ -22,6 +33,7 @@ export class CraftingModal {
     this.stationFilter = 'all';
     this.selectedRecipeId = getAllRecipes()[0]?.id || null;
     this.manualSelectionsByRecipe = {}; // recipeId -> { slotId: [{ instanceId, qty }] }
+    this._openedAtMs = 0;
 
     this._renderScaffold();
     this._cacheElements();
@@ -39,6 +51,7 @@ export class CraftingModal {
         <div class="inv-filter-bar" role="tablist">
           <button type="button" class="craft-tab-btn inv-tab-btn active" data-station="all">${UI_TEXT_ID.CRAFT_TAB_ALL}</button>
           <button type="button" class="craft-tab-btn inv-tab-btn" data-station="hand">${UI_TEXT_ID.CRAFT_TAB_HAND}</button>
+          <button type="button" class="craft-tab-btn inv-tab-btn" data-station="prep_table">${UI_TEXT_ID.CRAFT_TAB_PREP_TABLE}</button>
           <button type="button" class="craft-tab-btn inv-tab-btn" data-station="furnace">${UI_TEXT_ID.CRAFT_TAB_FURNACE}</button>
           <button type="button" class="craft-tab-btn inv-tab-btn" data-station="workbench">${UI_TEXT_ID.CRAFT_TAB_WORKBENCH}</button>
         </div>
@@ -61,10 +74,16 @@ export class CraftingModal {
   }
 
   _bindEvents() {
-    this.btnClose.addEventListener('click', () => this.close());
-    this.backdropEl.addEventListener('click', (e) => {
-      if (e.target === this.backdropEl) this.close();
+    this.btnClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
     });
+    bindSafeBackdropClose(
+      this.backdropEl,
+      () => this._openedAtMs,
+      () => this.close()
+    );
 
     for (const btn of this.tabButtons) {
       btn.addEventListener('click', () => {
@@ -82,13 +101,14 @@ export class CraftingModal {
   }
 
   open() {
+    this._openedAtMs = Date.now();
     this.backdropEl.classList.add('open');
     this.backdropEl.setAttribute('aria-hidden', 'false');
     this.render();
   }
 
   openStation(station) {
-    if (station && ['all', 'hand', 'furnace', 'workbench'].includes(station)) {
+    if (station && ['all', 'hand', 'prep_table', 'furnace', 'workbench'].includes(station)) {
       this.stationFilter = station;
       for (const t of this.tabButtons) {
         t.classList.toggle('active', t.dataset.station === station);
@@ -201,6 +221,25 @@ export class CraftingModal {
           .map((s) => `${s.item.nameId} (${QUALITY_TIERS[s.item.qualityTier]?.nameId || 'Biasa'}) x${s.qty}`)
           .join(' + ');
 
+        const activeSlotItem = resolved.selections[0]?.item || eligibleStacks[0] || null;
+        const slotDomain = activeSlotItem?.attributeDomain
+          ? getMaterialDomain(activeSlotItem.attributeDomain)
+          : null;
+        const slotAttrKeys = activeSlotItem ? getActiveAttributeKeys(activeSlotItem) : [];
+        const slotDomainHtml = slotDomain
+          ? `<span class="domain-badge domain-${slotDomain.id}">${slotDomain.labelId}</span>`
+          : '';
+        const slotAttrChipsHtml = activeSlotItem
+          ? slotAttrKeys
+              .map(
+                (key) =>
+                  `<span class="craft-slot-attr-chip">${ATTRIBUTE_LABEL_MAP[key] || key}: ${Number(
+                    activeSlotItem.attributes?.[key] || 0
+                  ).toFixed(1)}</span>`
+              )
+              .join('')
+          : '';
+
         return `
           <div class="craft-slot-box ${resolved.isComplete ? 'complete' : 'missing'}">
             <div class="craft-slot-top">
@@ -210,6 +249,11 @@ export class CraftingModal {
             <select class="craft-slot-select" data-slot-id="${slotDef.slotId}" ${eligibleStacks.length === 0 ? 'disabled' : ''}>
               ${optionsHtml}
             </select>
+            ${
+              slotDomainHtml || slotAttrChipsHtml
+                ? `<div class="craft-slot-domain-row">${slotDomainHtml}<div class="craft-slot-attrs">${slotAttrChipsHtml}</div></div>`
+                : ''
+            }
             ${fillSummary ? `<div class="craft-slot-fill">${fillSummary}</div>` : ''}
           </div>
         `;
@@ -218,14 +262,33 @@ export class CraftingModal {
 
     const statsRows = this._buildDerivedStatsRows(recipe, preview.derivedStats);
 
+    const isMaterialOutput = recipe.outputType === 'material';
+    const previewDomain =
+      isMaterialOutput && preview.templateDef?.attributeDomain
+        ? getMaterialDomain(preview.templateDef.attributeDomain)
+        : null;
+    const previewDomainBadge = previewDomain
+      ? `<span class="domain-badge domain-${previewDomain.id}">${previewDomain.labelId}</span>`
+      : '';
+    const previewAttrKeys =
+      isMaterialOutput && Array.isArray(preview.templateDef?.activeAttributes)
+        ? preview.templateDef.activeAttributes
+        : ATTRIBUTE_KEYS;
+    const previewAttrRowsHtml = previewAttrKeys
+      .map((key) => {
+        const label = ATTRIBUTE_LABEL_MAP[key] || key;
+        return `<div class="attr-row"><span>${label}</span><span>${Number(attrs[key] || 0).toFixed(2)}</span></div>`;
+      })
+      .join('');
+
     let traitsHtml = `<span class="inv-detail-meta">${UI_TEXT_ID.INV_NO_TRAIT}</span>`;
     if (preview.traits.length > 0) {
       traitsHtml = preview.traits
         .map((tid) => {
           const tDef = getTraitById(tid);
-          return tDef
-            ? `<div><span class="trait-item-name">${tDef.nameId}</span> — <span class="inv-detail-meta">${tDef.descriptionId}</span></div>`
-            : '';
+          if (!tDef) return '';
+          const evoBadge = tDef.isEvolved ? ' <span class="trait-evolved-tag">Evolusi</span>' : '';
+          return `<div><span class="trait-item-name${tDef.isEvolved ? ' evolved' : ''}">${tDef.nameId}</span>${evoBadge} — <span class="inv-detail-meta">${tDef.descriptionId}</span></div>`;
         })
         .join('');
     }
@@ -252,14 +315,13 @@ export class CraftingModal {
       </div>
 
       <div class="craft-preview-box">
-        <h4 class="inv-section-heading">${UI_TEXT_ID.CRAFT_PREVIEW_TITLE}</h4>
+        <div class="craft-preview-head">
+          <h4 class="inv-section-heading">${UI_TEXT_ID.CRAFT_PREVIEW_TITLE}</h4>
+          ${previewDomainBadge}
+        </div>
         <div class="craft-preview-grid">
           <div class="attr-table">
-            <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KEKERASAN}</span><span>${attrs.kekerasan.toFixed(2)}</span></div>
-            <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KETANGGUHAN}</span><span>${attrs.ketangguhan.toFixed(2)}</span></div>
-            <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KETAJAMAN}</span><span>${attrs.ketajaman.toFixed(2)}</span></div>
-            <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KELENTURAN}</span><span>${attrs.kelenturan.toFixed(2)}</span></div>
-            <div class="attr-row"><span>${UI_TEXT_ID.ATTR_KEMURNIAN}</span><span>${attrs.kemurnian.toFixed(2)}</span></div>
+            ${previewAttrRowsHtml}
           </div>
           <div class="attr-table">
             ${statsRows}
@@ -326,6 +388,7 @@ export class CraftingModal {
       return `
         <div class="attr-row"><span>${UI_TEXT_ID.STAT_DAMAGE}</span><span>${stats.damage}</span></div>
         ${recipe.outputCategory === 'tool' ? `<div class="attr-row"><span>${UI_TEXT_ID.STAT_TOOL_POWER}</span><span>${stats.toolPower}</span></div>` : ''}
+        ${typeof stats.rangePx === 'number' ? `<div class="attr-row"><span>Jangkauan</span><span>${stats.rangePx} px</span></div>` : ''}
         <div class="attr-row"><span>${UI_TEXT_ID.INV_DURABILITY}</span><span>${stats.maxDurability}</span></div>
         <div class="attr-row"><span>${UI_TEXT_ID.STAT_ATTACK_SPEED}</span><span>${Number(stats.attackSpeed).toFixed(2)}x</span></div>
         <div class="attr-row"><span>${UI_TEXT_ID.STAT_CRIT}</span><span>${Number(stats.critChancePct).toFixed(1)}%</span></div>
@@ -344,6 +407,13 @@ export class CraftingModal {
       return `
         <div class="attr-row"><span>${UI_TEXT_ID.STAT_HEAL}</span><span>+${stats.healHp}</span></div>
         <div class="attr-row"><span>${UI_TEXT_ID.STAT_WELL_FED}</span><span>${stats.wellFedDurationSec} dtk</span></div>
+      `;
+    }
+    if (recipe.outputTemplateId === 'mat_wooden_arrow') {
+      return `
+        <div class="attr-row"><span>Tipe Hasil</span><span>Amunisi Busur</span></div>
+        <div class="attr-row"><span>Bonus Serangan</span><span>+6</span></div>
+        <div class="attr-row"><span>Jumlah</span><span>${recipe.outputQty || 1} unit</span></div>
       `;
     }
     return `

@@ -56,9 +56,30 @@ export class EnemyRenderer {
       },
       12
     );
+
+    this._chargeLinePool = new ObjectPool(
+      () => {
+        const rect = this.scene.add.rectangle(0, 0, 120, 14, 0xef4444, 0.34);
+        rect.setOrigin(0, 0.5);
+        rect.setStrokeStyle(1.5, 0xfca5a5, 0.85);
+        return rect;
+      },
+      (rect) => {
+        rect.setVisible(false);
+        rect.setAlpha(0.34);
+      },
+      8
+    );
+
+    this._lockRing = this.scene.add.image(0, 0, 'atlas_world', 'fx_target_ring');
+    this._lockRing.setOrigin(0.5, 0.5);
+    this._lockRing.setTint(0xef4444);
+    this._lockRing.setVisible(false);
+    this._lockRingPulse = 0;
+    this._lockRingPos = null;
   }
 
-  sync(activeEnemiesMap, deltaMs) {
+  sync(activeEnemiesMap, deltaMs, lockedTargetEnemyId = null) {
     // 1. Release views for enemies that disappeared
     for (const [enemyId, view] of this._activeViews.entries()) {
       if (!activeEnemiesMap.has(enemyId)) {
@@ -66,6 +87,7 @@ export class EnemyRenderer {
         this._shadowPool.release(view.shadow);
         if (view.bar) this._barPool.release(view.bar);
         if (view.telegraph) this._telegraphPool.release(view.telegraph);
+        if (view.chargeLine) this._chargeLinePool.release(view.chargeLine);
         this._activeViews.delete(enemyId);
       }
     }
@@ -81,7 +103,17 @@ export class EnemyRenderer {
         const shadow = this._shadowPool.acquire();
         shadow.setVisible(true);
 
-        view = { sprite, shadow, bar: null, telegraph: null, bobPhase: 0, lastTintState: 0, worldX: enemy.x, worldY: enemy.y };
+        view = {
+          sprite,
+          shadow,
+          bar: null,
+          telegraph: null,
+          chargeLine: null,
+          bobPhase: 0,
+          lastTintState: 0,
+          worldX: enemy.x,
+          worldY: enemy.y,
+        };
         this._activeViews.set(enemy.id, view);
       }
 
@@ -89,7 +121,11 @@ export class EnemyRenderer {
         view.sprite.setFrame(enemy.spriteKey);
       }
 
-      const isMoving = enemy.aiState === 'CHASE' || enemy.aiState === 'PATROL' || enemy.aiState === 'RETURN';
+      const isMoving =
+        enemy.aiState === 'CHASE' ||
+        enemy.aiState === 'PATROL' ||
+        enemy.aiState === 'RETURN' ||
+        enemy.aiState === 'CHARGE';
       view.bobPhase = isMoving ? view.bobPhase + deltaMs * 0.013 : 0;
       const bobY = isMoving ? -Math.abs(Math.sin(view.bobPhase)) * 3 : 0;
 
@@ -134,23 +170,72 @@ export class EnemyRenderer {
         view.bar = null;
       }
 
-      // Show red telegraph circle while enemy is winding up attack
+      // Show red telegraph circle or charge line while enemy is winding up attack
       if (enemy.aiState === 'TELEGRAPH') {
-        if (!view.telegraph) {
-          view.telegraph = this._telegraphPool.acquire();
-        }
         const progress =
           1 - Math.max(0, Math.min(1, enemy.telegraphTimerMs / (enemy.telegraphTotalMs || 600)));
-        const scale = 0.72 + progress * 0.34;
-        view.telegraph.setPosition(enemy.telegraphX, enemy.telegraphY);
-        view.telegraph.setScale(scale);
-        view.telegraph.setAlpha(0.55 + progress * 0.4);
-        view.telegraph.setDepth(1.5);
-        view.telegraph.setVisible(true);
-      } else if (view.telegraph) {
-        this._telegraphPool.release(view.telegraph);
-        view.telegraph = null;
+
+        if (enemy.attackBehavior === 'charge') {
+          if (view.telegraph) {
+            this._telegraphPool.release(view.telegraph);
+            view.telegraph = null;
+          }
+          if (!view.chargeLine) {
+            view.chargeLine = this._chargeLinePool.acquire();
+          }
+          const sx = typeof enemy.telegraphStartX === 'number' ? enemy.telegraphStartX : enemy.x;
+          const sy = typeof enemy.telegraphStartY === 'number' ? enemy.telegraphStartY : enemy.y;
+          const dx = enemy.telegraphX - sx;
+          const dy = enemy.telegraphY - sy;
+          const len = Math.max(32, Math.hypot(dx, dy));
+          view.chargeLine.setPosition(sx, sy);
+          view.chargeLine.setSize(len, 14);
+          view.chargeLine.setRotation(Math.atan2(dy, dx));
+          view.chargeLine.setAlpha(0.26 + progress * 0.44);
+          view.chargeLine.setDepth(1.5);
+          view.chargeLine.setVisible(true);
+        } else {
+          if (view.chargeLine) {
+            this._chargeLinePool.release(view.chargeLine);
+            view.chargeLine = null;
+          }
+          if (!view.telegraph) {
+            view.telegraph = this._telegraphPool.acquire();
+          }
+          const scale = 0.72 + progress * 0.34;
+          view.telegraph.setPosition(enemy.telegraphX, enemy.telegraphY);
+          view.telegraph.setScale(scale);
+          view.telegraph.setAlpha(0.55 + progress * 0.4);
+          view.telegraph.setDepth(1.5);
+          view.telegraph.setVisible(true);
+        }
+      } else {
+        if (view.telegraph) {
+          this._telegraphPool.release(view.telegraph);
+          view.telegraph = null;
+        }
+        if (view.chargeLine) {
+          this._chargeLinePool.release(view.chargeLine);
+          view.chargeLine = null;
+        }
       }
+    }
+
+    const lockedEnemy =
+      lockedTargetEnemyId && activeEnemiesMap.get(lockedTargetEnemyId);
+    if (lockedEnemy && lockedEnemy.hp > 0) {
+      this._lockRingPulse += deltaMs * 0.008;
+      const pulseScale = 0.88 + Math.sin(this._lockRingPulse) * 0.08;
+      this._lockRing.setPosition(lockedEnemy.x, lockedEnemy.y + 1);
+      this._lockRing.setScale(pulseScale);
+      this._lockRing.setAlpha(0.92);
+      this._lockRing.setDepth(lockedEnemy.y - 0.5);
+      this._lockRing.setVisible(true);
+      this._lockRingPos = { x: lockedEnemy.x, y: lockedEnemy.y };
+    } else {
+      this._lockRing.setVisible(false);
+      this._lockRingPos = null;
+      this._lockRingPulse = 0;
     }
   }
 
@@ -177,6 +262,20 @@ export class EnemyRenderer {
       if (view.telegraph) {
         view.telegraph.setVisible(inView);
       }
+      if (view.chargeLine) {
+        view.chargeLine.setVisible(inView);
+      }
+    }
+
+    if (this._lockRingPos) {
+      const ringInView =
+        this._lockRingPos.x >= left &&
+        this._lockRingPos.x <= right &&
+        this._lockRingPos.y >= top &&
+        this._lockRingPos.y <= bottom;
+      this._lockRing.setVisible(ringInView);
+    } else {
+      this._lockRing.setVisible(false);
     }
   }
 }

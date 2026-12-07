@@ -1,5 +1,7 @@
 import {
   hydrateBaseStructures,
+  hydrateChunkDelta,
+  hydrateInventoryItems,
   hydratePlayerState,
   serializeBaseStructures,
   serializeChunkDelta,
@@ -42,7 +44,7 @@ export class SaveManager {
       }
 
       if (invRecords && invRecords.length > 0) {
-        this.state.inventory.items = invRecords;
+        this.state.inventory.items = hydrateInventoryItems(invRecords);
       } else if (!playerRec) {
         this.inventorySystem.seedStarterInventory();
         this.state.dirtyStores.player = true;
@@ -55,8 +57,10 @@ export class SaveManager {
 
       if (chunkRecords && chunkRecords.length > 0) {
         for (let i = 0; i < chunkRecords.length; i += 1) {
-          const rec = chunkRecords[i];
-          this.state.world.chunkDeltas.set(rec.chunkKey, rec);
+          const rec = hydrateChunkDelta(chunkRecords[i]);
+          if (rec) {
+            this.state.world.chunkDeltas.set(rec.chunkKey, rec);
+          }
         }
       }
 
@@ -100,6 +104,7 @@ export class SaveManager {
     this.eventBus.on('EQUIPMENT_CHANGED', () => this.scheduleSave(200));
     this.eventBus.on('CRAFT_COMPLETED', () => this.scheduleSave(200));
     this.eventBus.on('NODE_DEPLETED', () => this.scheduleSave(200));
+    this.eventBus.on('NODE_SECONDARY_GATHERED', () => this.scheduleSave(250));
     this.eventBus.on('ZONE_CHANGED', () => this.scheduleSave(800));
     this.eventBus.on('PLAYER_TELEPORTED', () => this.scheduleSave(200));
     this.eventBus.on('PLAYER_LEVEL_UP', () => this.scheduleSave(200));

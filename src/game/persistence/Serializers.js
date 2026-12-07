@@ -1,3 +1,10 @@
+import {
+  computeAttributeSignatureHash,
+  normalizeAttributes,
+} from '../core/AttributeUtils.js';
+import { MATERIAL_DOMAINS, getMaterialById } from '../data/materials.js';
+import { getItemTemplateById } from '../data/items.js';
+
 export function serializePlayerState(player) {
   return {
     id: player.id,
@@ -23,8 +30,14 @@ export function serializePlayerState(player) {
 
 export function hydratePlayerState(targetPlayer, record) {
   if (!record) return;
-  if (typeof record.worldX === 'number') targetPlayer.x = record.worldX;
-  if (typeof record.worldY === 'number') targetPlayer.y = record.worldY;
+  if (typeof record.worldX === 'number') {
+    targetPlayer.x = record.worldX;
+    targetPlayer.prevX = record.worldX;
+  }
+  if (typeof record.worldY === 'number') {
+    targetPlayer.y = record.worldY;
+    targetPlayer.prevY = record.worldY;
+  }
   if (record.facing) targetPlayer.facing = record.facing;
   if (typeof record.hp === 'number') targetPlayer.hp = record.hp;
   if (typeof record.maxHp === 'number') targetPlayer.maxHp = record.maxHp;
@@ -55,9 +68,13 @@ export function serializeInventoryItems(items) {
     descriptionId: it.descriptionId,
     itemType: it.itemType,
     category: it.category,
+    attributeDomain: it.attributeDomain || null,
+    activeAttributes: Array.isArray(it.activeAttributes) ? [...it.activeAttributes] : null,
     tags: it.tags ? [...it.tags] : [],
     toolType: it.toolType || null,
     toolTier: it.toolTier || 0,
+    weaponSubtype: it.weaponSubtype || null,
+    rangePx: it.rangePx || null,
     equipSlot: it.equipSlot || null,
     qualityTier: it.qualityTier || 1,
     quantity: it.quantity,
@@ -68,18 +85,108 @@ export function serializeInventoryItems(items) {
     traits: [...(it.traits || [])],
     derivedStats: it.derivedStats ? { ...it.derivedStats } : null,
     consumableStats: it.consumableStats ? { ...it.consumableStats } : null,
+    ammoStats: it.ammoStats ? { ...it.ammoStats } : null,
     iconKey: it.iconKey,
     signatureHash: it.signatureHash,
   }));
 }
 
+export function hydrateInventoryItems(records) {
+  if (!Array.isArray(records)) return [];
+  return records
+    .filter((rec) => rec && rec.instanceId && rec.templateId)
+    .map((rec) => {
+      const matDef = getMaterialById(rec.templateId);
+      let attributeDomain =
+        rec.attributeDomain && MATERIAL_DOMAINS[rec.attributeDomain]
+          ? rec.attributeDomain
+          : matDef?.attributeDomain || null;
+
+      let activeAttributes = null;
+      if (Array.isArray(rec.activeAttributes) && rec.activeAttributes.length > 0) {
+        activeAttributes = [...rec.activeAttributes];
+      } else if (attributeDomain && MATERIAL_DOMAINS[attributeDomain]) {
+        activeAttributes = [...MATERIAL_DOMAINS[attributeDomain].activeAttributes];
+      } else if (matDef?.activeAttributes) {
+        activeAttributes = [...matDef.activeAttributes];
+      }
+
+      const attributes = normalizeAttributes(rec.attributes || {});
+      const traits = Array.isArray(rec.traits) ? [...rec.traits] : [];
+      const qualityTier = rec.qualityTier || 1;
+
+      const itemDef = rec.itemType === 'equipment' ? getItemTemplateById(rec.templateId) : null;
+      return {
+        ...rec,
+        attributeDomain,
+        activeAttributes,
+        tags: Array.isArray(rec.tags) ? [...rec.tags] : matDef ? [...matDef.tags] : [],
+        weaponSubtype: rec.weaponSubtype || itemDef?.weaponSubtype || null,
+        rangePx: rec.rangePx || itemDef?.rangePx || null,
+        attributes,
+        traits,
+        derivedStats: rec.derivedStats ? { ...rec.derivedStats } : undefined,
+        consumableStats: rec.consumableStats ? { ...rec.consumableStats } : null,
+        ammoStats: rec.ammoStats ? { ...rec.ammoStats } : matDef?.ammoStats ? { ...matDef.ammoStats } : null,
+        signatureHash:
+          rec.signatureHash ||
+          computeAttributeSignatureHash(rec.templateId, attributes, traits, qualityTier),
+      };
+    });
+}
+
+export function hydrateChunkDelta(rec) {
+  if (!rec || !rec.chunkKey) return null;
+  const normalizedNodes = {};
+  if (rec.depletedNodes && typeof rec.depletedNodes === 'object') {
+    for (const [nodeId, rawEntry] of Object.entries(rec.depletedNodes)) {
+      if (typeof rawEntry === 'number') {
+        normalizedNodes[nodeId] = { respawnAt: rawEntry };
+      } else if (rawEntry && typeof rawEntry === 'object') {
+        const entry = {};
+        if (typeof rawEntry.respawnAt === 'number' && rawEntry.respawnAt > 0) {
+          entry.respawnAt = rawEntry.respawnAt;
+        }
+        if (rawEntry.charges && typeof rawEntry.charges === 'object') {
+          const chargesCopy = {};
+          for (const [actId, ch] of Object.entries(rawEntry.charges)) {
+            if (typeof ch === 'number') {
+              chargesCopy[actId] = { remaining: ch, respawnAt: 0 };
+            } else if (ch && typeof ch === 'object') {
+              chargesCopy[actId] = {
+                remaining: Number(ch.remaining) || 0,
+                respawnAt: Number(ch.respawnAt) || 0,
+              };
+            }
+          }
+          if (Object.keys(chargesCopy).length > 0) {
+            entry.charges = chargesCopy;
+          }
+        }
+        if (entry.respawnAt || entry.charges) {
+          normalizedNodes[nodeId] = entry;
+        }
+      }
+    }
+  }
+  return {
+    chunkKey: rec.chunkKey,
+    zoneId: rec.zoneId,
+    cx: rec.cx,
+    cy: rec.cy,
+    depletedNodes: normalizedNodes,
+    updatedAt: rec.updatedAt || Date.now(),
+  };
+}
+
 export function serializeChunkDelta(delta) {
+  const hydrated = hydrateChunkDelta(delta);
   return {
     chunkKey: delta.chunkKey,
     zoneId: delta.zoneId,
     cx: delta.cx,
     cy: delta.cy,
-    depletedNodes: { ...delta.depletedNodes },
+    depletedNodes: hydrated ? hydrated.depletedNodes : {},
     updatedAt: Date.now(),
   };
 }
