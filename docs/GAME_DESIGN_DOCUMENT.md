@@ -1,307 +1,350 @@
-# Game Design Document (GDD) — Stage 1
+# Game Design Document (GDD) — Stage 1 (Versi 1.1)
 
-> **Status Dokumen:** Draft v1.0 (Menunggu Review & Persetujuan Pengguna)  
-> **Judul Kerja (*Working Title*):** *Outland Forge: Isometric Survival* (dapat diubah sesuai persetujuan)  
-> **Target Platform:** Android Mobile Browser / WebView (Target Referensi: **Redmi 10, Android 13**) + Desktop Browser untuk pengujian  
-> **Stack Teknologi (Sesuai Ketentuan):** JavaScript, Phaser 3, HTML5 Canvas, HTML/CSS UI, IndexedDB  
+> **Versi Dokumen:** v1.1 (Revisi berdasarkan Review Pengguna atas v1.0)  
+> **Status Dokumen:** Menunggu Persetujuan Final Stage 1  
+> **Judul Kerja (*Working Title*):** *Outland Forge* *(masih bersifat sementara)*  
+> **Target Perangkat:** Redmi 10 (Android 13) & Desktop Browser (untuk pengujian)  
+> **Target Performa Utama:** **30 FPS Stabil** (*frame budget* ≤ 33.3 ms) pada Redmi 10  
+> **Orientasi Layar:** **Landscape**  
+> **Bahasa UI Awal:** **Bahasa Indonesia**  
+> **Stack Teknologi MVP:** JavaScript, Phaser 3, HTML5 Canvas, HTML/CSS UI, IndexedDB  
 
 ---
 
-## 1. Ringkasan Eksekutif & Konsep Inti
+## Ringkasan Perubahan pada Versi 1.1
+Revisi ini mempertahankan seluruh fondasi mekanik v1.0 yang telah benar dan memperbarui dokumen berdasarkan keputusan pengguna:
+1. **Keputusan Pengguna Dikunci:** Judul sementara *Outland Forge*, orientasi **Landscape**, arsitektur MVP **Single-Player Offline-First (IndexedDB)**, mekanik makanan **Well-Fed Buff**, **tidak ada item yang hilang saat karakter mati** pada MVP, dan **Bahasa Indonesia** untuk UI awal.
+2. **Perspektif Visual Diperbarui:** Menggunakan **2D sprite dengan perspektif 3/4 top-down** (gaya *Last Day on Earth*), menggunakan koordinat dunia Cartesian 2D secara langsung tanpa memaksakan *isometric diamond grid 2:1*.
+3. **Target Performa Diperjelas:** **30 FPS stabil** ditetapkan sebagai target performa utama untuk Redmi 10.
+4. **Ruang Lingkup MVP Dibatasi:** MVP berfokus pada **1 wilayah hutan, 1 base, gathering (termasuk logging & mining dasar), inventory, crafting, attribute inheritance, dan combat sederhana**. Fitur lanjutan dari 12 sistem tetap terdokumentasi sebagai *Roadmap Pasca-MVP*.
+5. **Pendalaman Attribute Inheritance & Formula Matematis:** Menambahkan spesifikasi rinci mengenai atribut material, jumlah slot, bobot kontribusi, peran komponen, pewarisan berantai, preview hasil crafting, dan formula deterministik yang dapat diuji unit-test.
+6. **Pemisahan Prototype Offline vs Arsitektur Multiplayer Masa Depan:** Memisahkan dengan tegas antara implementasi MVP offline dan rencana ekspansi MMORPG di masa depan.
 
-### 1.1 Fakta, Asumsi, dan Ruang Lingkup Awal
-Untuk menjaga transparansi desain:
-- **Fakta (Dari Ketentuan Pengguna):**
-  - Genre: 2D Isometric Survival MMORPG.
-  - Inspirasi: Mekanik *XD Lands* (terutama gathering, crafting, *material attributes*, *attribute inheritance*) dan perspektif kamera *Last Day on Earth: Survival (LDOE)*.
-  - Target perangkat: Redmi 10 Android 13.
-  - Teknologi wajib: JavaScript, Phaser 3, HTML5 Canvas, HTML/CSS untuk UI, IndexedDB untuk penyimpanan.
-  - Target performa: Stabil 30–60 FPS dengan prioritas stabilitas, texture atlas, object pooling, chunk-based world loading, optimasi RAM, menghindari rendering tidak perlu.
-- **Asumsi & Klarifikasi Penting (Perlu Persetujuan):**
-  1. **MMORPG vs Client-Side IndexedDB (Fase Prototype):** Karena stack tahap ini berbasis client-side (`Phaser 3 + IndexedDB`) tanpa backend/server multiplayer yang ditentukan, *prototype* bertahap dirancang sebagai **Single-Player Offline-First dengan Arsitektur MMORPG-Ready** (simulasi deterministik, ID entitas unik, *command-event pattern*, pemisahan total antara logic dan renderer) sehingga siap disambungkan ke server WebSocket/authoritative di tahap lanjutan, atau dapat mensimulasikan elemen dunia persistent secara lokal terlebih dahulu.
-  2. **Orientasi Layar:** Direkomendasikan **Landscape** (seperti *Last Day on Earth*) agar kontrol *dual-thumb* (virtual joystick kiri + tombol aksi kanan) dan panel UI nyaman pada layar 6.5" Redmi 10.
-  3. **Bahasa In-Game & Dokumentasi:** Dokumentasi memakai Bahasa Indonesia + istilah teknis Inggris yang tepat; bahasa UI in-game disarankan Bahasa Inggris atau dwibahasa (ID/EN) — menunggu konfirmasi pengguna.
+---
+
+## 1. Visi, Pilar Desain & Pembatasan Ruang Lingkup
+
+### 1.1 Fakta, Keputusan Terkunci, dan Asumsi
+- **Fakta & Keputusan Pengguna (Terkunci untuk Stage 1 v1.1):**
+  - Judul kerja sementara: *Outland Forge*.
+  - Perspektif visual: 2D sprite 3/4 top-down (*Last Day on Earth* camera feel).
+  - Mekanik inti terinspirasi *XD Lands*: *Material Attributes* dan *Attribute Inheritance*.
+  - Orientasi: **Landscape**.
+  - Penyimpanan & mode MVP: **Single-player Offline-First** menggunakan **IndexedDB**.
+  - Makanan: **Well-Fed Buff** (bonus positif, bukan *hard starvation drain*).
+  - Kematian pada MVP: **Tidak ada item yang hilang**.
+  - Bahasa UI awal: **Bahasa Indonesia**.
+  - Target perangkat & FPS: **Redmi 10 (Android 13)** dengan target utama **30 FPS stabil**.
+- **Asumsi / Catatan Teknis Terbuka:**
+  - *Single-player offline MVP* menggunakan batas chunk & entitas yang ringan terlebih dahulu, namun struktur kode *game logic* tetap dipisahkan dari *rendering* agar dapat direplikasi ke server jika berlanjut ke fase multiplayer.
+  - Rumus numerik keseimbangan (*damage*, *durability*, bobot resep) merupakan rancangan GDD awal yang akan divalidasi melalui *unit test* dan *playtest* bertahap.
 
 ### 1.2 High Concept Pitch
-Game **2D Isometric Survival Action RPG** di mana pemain menjelajahi dunia liar berbasis chunk yang penuh sumber daya dan ancaman, mengumpulkan material alam yang masing-masing memiliki **atribut unik**, lalu menempa senjata, perkakas, armor, serta membangun markas (*base building*) dengan sistem **Attribute Inheritance**—di mana kualitas dan kombinasi bahan mentah menentukan sifat, bonus status, dan performa item yang dihasilkan.
+**Outland Forge** (judul sementara) adalah game **2D 3/4 Top-Down Survival Action RPG** di mana pemain menjelajahi wilayah hutan liar, mengumpulkan bahan alam yang memiliki **atribut material unik**, bertarung secara real-time, membangun markas (*base*), dan menempa peralatan melalui sistem **Attribute Inheritance**—di mana jenis, kualitas, peran komponen, dan kombinasi material menentukan statistik serta sifat khusus peralatan yang dihasilkan.
 
-### 1.3 Pilar Desain Utama (*Design Pillars*)
-1. **Material Matters (*XD Lands* Inspired):** Setiap kayu, batu, atau bijih bukan sekadar angka kuantitas, melainkan membawa *material attributes* (misal: *Hardness*, *Conductivity*, *Purity*, *Flexibility*) yang diwariskan ke hasil crafting.
-2. **Tactile Isometric Survival (*LDOE* Camera & Combat Feel):** Perspektif dimetrik/isometrik 2:1 yang jelas, pergerakan responsif, serangan musuh yang terbaca (*telegraphed*), dan kontrol sentuh yang ringan untuk jempol.
-3. **Mobile-First Stability:** Setiap fitur didesain sejak awal dengan mempertimbangkan batas GPU/CPU dan RAM perangkat Android kelas menengah (Redmi 10).
-4. **Data-Driven & Modular:** Seluruh item, resep, atribut, node, musuh, dan struktur bangunan didefinisikan lewat skema data JSON/JS terpisah, bukan *hardcoded* di dalam loop rendering.
+### 1.3 Pembagian Ruang Lingkup: MVP vs Pasca-MVP (Full Vision)
+Agar seluruh visi 12 sistem tetap terjaga tanpa menyebabkan *scope creep*, ruang lingkup dibagi menjadi dua fase tegas:
 
----
-
-## 2. Target Perangkat & Batasan Performa (Redmi 10 / Android 13)
-
-### 2.1 Profil Target Hardware (Estimasi Referensi)
-- **Perangkat Acuan:** Xiaomi Redmi 10 (MediaTek Helio G88, GPU Mali-G52 MC2, RAM 4GB/6GB, layar 1080×2400 IPS 90Hz, OS Android 13).
-- **Implikasi Teknis pada HTML5 Canvas / WebGL (Phaser 3):**
-  - GPU kelas menengah memiliki batas *fill-rate* dan ukuran tekstur maksimum yang efektif pada **2048×2048 px** per *texture atlas* agar aman dari *context loss* atau lonjakan penggunaan VRAM.
-  - Garbage Collection (GC) di JavaScript mobile browser sangat sensitif terhadap alokasi objek per-frame; oleh karena itu **Object Pooling** wajib untuk partikel, proyektil, floating damage text, enemy drops, dan tile/sprite chunk.
-  - DOM/CSS UI untuk layar modal (Inventory, Crafting, Equipment) lebih ringan dan tajam dibanding merender ratusan teks/ikon dinamis di dalam WebGL Canvas setiap frame.
-
-### 2.2 Anggaran Performa (*Performance Budget*)
-- **Frame Rate Target:** Stabil **30 FPS (mode hemat daya / default stabil)** atau **60 FPS (adaptive/high mode)** tanpa frame pacing spike.
-- **Resolusi Render Canvas:** Mendukung *DPR capping* (maksimal `devicePixelRatio` dibatasi `1.5` atau `1.25` di mobile) untuk mencegah beban pixel fill-rate berlebih pada layar FHD+.
-- **Chunk Loading Budget:** Hanya memuat **3×3 chunk aktif** di sekitar pemain (`16×16` tile per chunk = maksimal `48×48` tile aktif di memori tampilan), melakukan *culling* di luar viewport kamera, dan mendaur ulang sprite/tile chunk saat berpindah area.
-- **Asset Strategy:** Menggunakan **Texture Atlas** (gabungan sprite ground, props, karakter, UI icons ke beberapa atlas besar) untuk menekan *WebGL texture swap* dan *draw calls*.
-
----
-
-## 3. Perspektif Kamera, Dunia & Kontrol
-
-### 3.1 Perspektif Kamera (Terinspirasi *Last Day on Earth*)
-- **Proyeksi:** Isometric 2:1 Dimetric Projection.
-  - Ukuran logis tile dasar: `TILE_WIDTH = 64 px`, `TILE_HEIGHT = 32 px` (rasio 2:1).
-  - Koordinat dunia disimulasikan dalam **ruang Cartesian 2D seragam** (`worldX`, `worldY`) untuk fisika, jarak, dan collision yang konsisten, lalu diproyeksikan ke layar isometrik (`screenX`, `screenY`):
-    - `screenX = (worldX - worldY) * (TILE_WIDTH / 2)`
-    - `screenY = (worldX + worldY) * (TILE_HEIGHT / 2)`
-- **Kamera:** Mengikuti karakter pemain dengan *smooth lerp* ringan (`0.12 - 0.18`), sudut pandang sedikit menukik ke bawah sehingga dinding depan/pohon tinggi dapat menjadi **semi-transparan (occlusion fade)** apabila menutupi posisi pemain di belakangnya.
-- **Depth Sorting:** Berbasis proyeksi kedalaman (`depth = screenY + layerOffset`), dipisahkan ke layer logis:
-  1. `Ground Layer` (tanah, rumput, lantai base)
-  2. `Ground Decal Layer` (bayangan, jejak, telegraphed attack indicator)
-  3. `Entity & Structure Layer` (pemain, musuh, pohon, batu, dinding, meja craft — di-sort dinamis berdasarkan `footY`)
-  4. `Overhead / FX Layer` (proyektil terbang, partikel, floating text)
-  5. `HTML/CSS UI Overlay` (HUD, joystick, inventory, crafting modal)
-
-### 3.2 Skema Kontrol (Mobile-First + Desktop Fallback)
-- **Mobile Touch (Utama):**
-  - **Kiri Bawah:** *Dynamic/Fixed Virtual Joystick* untuk pergerakan 360° mulus (mendukung berjalan pelan pada tarikan kecil dan berlari penuh pada tarikan luar).
-  - **Kanan Bawah:**
-    - **Primary Action Button (Besar):** *Context-sensitive* — otomatis berubah fungsi sesuai konteks terdekat (Attack jika ada target/senjata siap, Gather/Mine/Chop jika dekat resource node, Interact jika dekat pintu/workbench/chest).
-    - **Secondary Action / Dodge Roll:** Menghindar cepat dengan jarak pendek, konsumsi stamina, dan *invulnerability frames* singkat.
-    - **Quick Slots (2–3 slot):** Consumable (Food/Medkit) atau ganti cepat Tool/Weapon.
-  - **Tap World (Opsional / Interaksi):** Tap node atau bangunan dalam jarak dekat untuk fokus target atau inspeksi tooltip.
-- **Desktop Browser Fallback (Untuk Dev & Testing):**
-  - `WASD` / Arrow Keys untuk gerak (dipetakan ke arah layar isometrik agar intuitif).
-  - `Space` / Klik Kiri untuk Primary Action (Attack/Gather).
-  - `Shift` untuk Dodge Roll.
-  - `E` untuk Interact, `I` Inventory, `C` Crafting, `B` Build Mode.
-
----
-
-## 4. Core Gameplay Loop
-
-```
-[1. Exploration] -> Menjelajahi chunk/zona dengan tingkat bahaya bertingkat
-       │
-       ▼
-[2. Gathering / Mining / Logging] -> Mengumpulkan raw materials (membawa Material Attributes)
-       │
-       ▼
-[3. Real-Time Combat & Survival] -> Menghadapi ancaman, menjaga HP & Stamina, loot rare drops
-       │
-       ▼
-[4. Return to Base & Storage] -> Menyimpan hasil ke Storage Chest (IndexedDB persistent)
-       │
-       ▼
-[5. Attribute-Inherited Crafting] -> Memilih kombinasi material untuk mewariskan atribut ke Gear/Tools
-       │
-       ▼
-[6. Progression & Base Building] -> Equip gear lebih kuat, naik level, ekspansi & upgrade markas
-       │
-       └──────────────► Siap menaklukkan zona dengan tier material lebih tinggi
-```
-
----
-
-## 5. Rincian 12 Sistem Gameplay Utama
-
-### 5.1 Isometric Movement
-- Pergerakan dilakukan di ruang logis Cartesian (agar kecepatan diagonal konsisten dan lingkaran serangan bulat sempurna), lalu dirender secara isometrik.
-- **Collision:** Menggunakan *foot collider* berbentuk lingkaran pada bagian dasar kaki entitas agar karakter mudah meluncur di tepi batu/pohon/dinding tanpa tersangkut (*corner sliding*).
-- **States:** `IDLE`, `MOVE`, `SPRINT/DODGE`, `GATHERING`, `ATTACKING`, `STUNNED/DEAD`.
-- **Animasi / Arah Hadap:** Minimum 4–8 arah hadap (N, NE, E, SE, S, SW, W, NW) untuk sprite karakter & orientasi serangan.
-
-### 5.2 Exploration & Chunk-Based World
-- **Struktur Dunia:** Dunia dibagi menjadi grid **Chunk** (`16 × 16` tiles per chunk).
-- **Zona / Bioma (Progression Tiers):**
-  1. **Homestead Valley (Safe / Tier 1):** Zona awal & lokasi Base Building utama. Sumber daya: Wood, Fiber, Berries, Surface Stone. Ancaman minimal (Pasif / Weak Critters).
-  2. **Whispering Woods (Low Risk / Tier 2):** Hutan lebat. Sumber daya: Hardwood, Resin, Herbs, Copper Ore tipis. Ancaman: Wild Boar, Forest Scavenger.
-  3. **Ironcrag Quarry (Medium Risk / Tier 3):** Perbukitan berbatu. Sumber daya: Iron Ore, Dense Stone, Coal, Flint. Ancaman: Armored Golem/Raider, Alpha Predator.
-  4. **Ashen Ruins (High Risk / Tier 4 — Fase Lanjutan):** Area reruntuhan/terinfeksi dengan material langka (*Conductive Crystal*, *Obsidian Core*) dan boss/elite.
-- **Chunk Persistence:** Perubahan pada chunk (pohon ditebang, batu ditambang, timer respawn, struktur dibangun) disimpan sebagai *chunk delta* di IndexedDB, bukan menyimpan seluruh tile statis dunia.
-- **Fog of War / Minimap:** Chunk yang sudah dijelajahi terbuka di minimap; resource node utama dan lokasi Base ditandai dengan ikon jelas.
-
-### 5.3 Gathering (Pencarian Sumber Daya Permukaan)
-- Mencakup pemetikan sumber daya tanpa alat berat atau dengan alat ringan: *Plant Fiber*, *Wild Berries*, *Medicinal Herbs*, *Fallen Twigs*, *Flint Pebbles*, *Scrap*.
-- **Mekanik:** Mendekat dalam radius interaksi -> muncul highlight outline/indicator -> tekan tombol Action -> progress bar singkat (`0.6s – 1.2s`) -> item masuk Inventory (atau jatuh sebagai pickup magnetik jika inventory penuh/drop box).
-
-### 5.4 Mining dan Logging
-- **Node Types:**
-  - *Logging:* Sapling (Tier 1), Pine/Oak Tree (Tier 1–2), Ironwood Tree (Tier 3). Membutuhkan **Axe**.
-  - *Mining:* Stone Boulder (Tier 1), Copper Vein (Tier 2), Iron Vein (Tier 3), Crystal/Rare Node (Tier 4). Membutuhkan **Pickaxe**.
-- **Mekanik:**
-  - Node memiliki **Durability (HP)** dan **Hardness Tier**.
-  - Jika Tier Tool < Hardness Tier Node: serangan hanya menghasilkan *1 damage* / pesan *"Tool tier too low"* sehingga progresi tool tetap bermakna.
-  - Setiap ayunan alat mengurangi durability alat (kecil), memicu animasi goyang (*shake*) + partikel serpihan kayu/batu (pooled), dan memberi resource bertahap atau saat node hancur, plus **XP Gathering**.
-
-### 5.5 Inventory
-- **Model Slot-Based:** Kapasitas awal misal **20 slot** (dapat ditambah lewat *Equipment Backpack* hingga 30–40 slot).
-- **Aturan Stacking Khusus Material Attributes:**
-  - Item konsumsi/identik (misal *Berries*, *Basic Twig* tanpa variance) dapat di-stack (misal max 20–50 per stack).
-  - **Material dengan Attribute Profile yang sama** (berasal dari tier/trait identical, misalnya sama-sama `Iron Ore [Standard]` atau memiliki *attribute signature hash* yang sama) dapat di-stack bersama.
-  - **Equipment / Crafted Tools & Material dengan Affix Unik** tidak di-stack (`stackSize = 1`) karena masing-masing menyimpan data *inherited attributes* dan *durability* per instance.
-- **Fitur UI Inventory:** Filter tab (*All, Materials, Gear, Consumables*), Sort by Name/Rarity, Detail Panel saat item di-tap (menampilkan deskripsi, durability, dan tabel **Material Attributes**), serta tombol Quick Equip / Use / Drop / Split.
-
-### 5.6 Equipment
-- **Slot Equipment:**
-  1. `Main Hand` (Weapon: Sword, Spear, Bow — atau aktif bergantian dengan Gathering Tool)
-  2. `Tool Slot (Quick Auto-Swap / Dedicated)` — *Catatan UX Mobile:* agar pemain tidak bolak-balik buka inventory saat menebang/menambang, disarankan sistem **Smart Tool Slot** (Axe & Pickaxe terpasang di slot tool terpisah dan otomatis dipakai saat menekan Gather pada pohon/batu, sementara Main Hand dipakai saat Combat).
-  3. `Head` (Helmet/Hood)
-  4. `Chest` (Armor/Tunic)
-  5. `Legs / Boots` (Greaves/Boots — mempengaruhi Movement Speed)
-  6. `Backpack` (Menambah kapasitas slot Inventory)
-  7. `Accessory` (Charm/Ring — bonus pasif dari material langka)
-- Memakai/melepas gear langsung memperbarui **Derived Stats** karakter dan tampilan/indikator senjata di karakter.
-
-### 5.7 Crafting
-- **Stasiun Crafting:**
-  - **Hand Craft (Selalu tersedia):** Campfire kit, Stone Hatchet, Stone Pickaxe, Wooden Club, Bandage, Basic Floor/Wall.
-  - **Workbench (Base):** Senjata & perkakas Tier 2+, Armor, komponen mekanik.
-  - **Furnace / Smelter (Base):** Mengubah Raw Ore + Fuel (Wood/Coal) menjadi Ingot yang mempertahankan/menguatkan atribut bijih asalnya.
-  - **Tanning / Loom Station (Base):** Mengolah Fiber/Hide menjadi Leather/Cloth untuk slot armor ringan.
-- **Alur Crafting:**
-  - Pilih resep -> UI menampilkan **Input Slots** (misal: `Blade Slot [1x Ingot]`, `Handle Slot [2x Wood]`).
-  - Pemain dapat memilih variasi material di setiap input slot (misal: *Copper Ingot [High Conductivity]* + *Hardwood [High Density]*).
-  - Sebelum menekan tombol **Craft**, UI menampilkan **Live Preview Stat & Inherited Attributes** dari kombinasi tersebut!
-
-### 5.8 Material Attributes (Terinspirasi *XD Lands*)
-Setiap material mentah dan olahan memiliki struktur atribut standar agar sistem *inheritance* bersifat matematis, konsisten, dan dapat diprediksi oleh pemain.
-
-- **Daftar Core Material Attributes (Skala dasar `0 – 100` per tier, bertambah sesuai Rarity):**
-  1. **Hardness (Kekerasan):** Meningkatkan base physical damage (pada senjata/tool) dan physical defense (pada armor), serta *Mining/Logging Power*.
-  2. **Toughness (Ketangguhan):** Meningkatkan Max Durability item dan Bonus Max HP pada armor.
-  3. **Sharpness / Edge (Ketajaman):** Meningkatkan Critical Chance / Critical Damage dan Armor Penetration.
-  4. **Flexibility / Lightness (Kelenturan/Ringan):** Meningkatkan Attack Speed, Gathering Speed, dan Movement Speed / Dodge stamina efficiency.
-  5. **Purity / Resonance (Kemurnian/Resonansi):** Meningkatkan efisiensi efek khusus (Heal potency pada herbs, Elemental/Bonus Trait potency pada gear).
-- **Material Traits (Opsional Affix dari Node Rare/Epic):**
-  - Contoh trait pada raw material:
-    - *Jagged (+Bleed chance pada senjata)*
-    - *Resilient (+15% Durability)*
-    - *Featherweight (-10% Attack cooldown)*
-    - *Thermal (+Burn damage / Cold resistance)*
-- **Sumber Variasi Atribut:**
-  - Material dari zona lebih tinggi atau node berkilau (*Rich/Pristine Node*) memiliki nilai atribut lebih tinggi dan peluang membawa 1–2 *Material Trait*.
-
-### 5.9 Attribute Inheritance (Terinspirasi *XD Lands*)
-Mekanisme inti yang membedakan game ini dari survival biasa: **hasil craft adalah cerminan material penyusunnya.**
-
-- **Aturan Pewarisan Berdasarkan Peran Komponen Resep (*Component Weighting*):**
-  Setiap resep mendefinisikan komponen dan bobot kontribusi atributnya. Contoh pada resep **Axe / Sword**:
-  - **Komponen Utama (Head/Blade — Bobot 70%):** Menentukan *Damage*, *Tool Power*, *Sharpness*, dan mewarisi *Offensive Trait* (misal *Jagged*).
-  - **Komponen Sekunder (Handle/Grip — Bobot 30%):** Menentukan *Attack Speed* (dari *Flexibility*), *Durability Bonus* (dari *Toughness*), dan mewarisi *Utility Trait* (misal *Featherweight*).
-- **Formula Umum (Sederhana, Deterministik, Mudah Diuji):**
-  $$\text{ItemAttr}_k = \text{BaseRecipeStat}_k + \sum_{i \in \text{Inputs}} \left( \text{MaterialAttr}_{i,k} \times \text{Weight}_{i,k} \times \text{RecipeScale}_k \right)$$
-- **Pewarisan Trait:**
-  - Jika material input memiliki *Material Trait* yang kompatibel dengan jenis item (misal trait *Jagged* pada Blade masuk ke Weapon), trait tersebut diwariskan ke item hasil (dibatasi misal maksimal 2–3 trait sesuai rarity hasil craft agar tidak *power-creep*).
-- **Pewarisan Berantai (Multi-Stage Inheritance):**
-  - `Iron Ore (High Hardness)` -> dilebur di Furnace menjadi `Iron Ingot (mewarisi High Hardness)` -> ditempa di Workbench bersama `Ironwood Handle (High Flexibility)` -> menghasilkan `Balanced Iron Sword` yang memiliki Damage tinggi sekaligus Attack Speed cepat!
-
-### 5.10 Real-Time Combat
-- **Gaya Pertarungan:** Real-time action isometric seperti *LDOE* namun tetap ringan di kontrol sentuh.
-- **Mekanik Pemain:**
-  - **Melee Attack:** Serangan *cone/arc* di depan arah hadap pemain; memiliki fase *wind-up*, *active hit frame*, dan *recovery*.
-  - **Ranged Attack (Bow/Crossbow/Sling - Tahap Lanjutan):** Menembakkan proyektil (menggunakan object pool) ke arah bidikan / target terdekat otomatis (*soft auto-aim assist* untuk kenyamanan mobile).
-  - **Dodge / Roll:** Gerakan cepat ke arah joystick dengan *i-frames* singkat (~0.25s) dan cooldown/stamina cost agar pertarungan melawan musuh kuat bersifat *skill-based*.
-- **AI Musuh & Telegraphing:**
-  - State machine sederhana per musuh: `PATROL/IDLE` -> `AGGRO/CHASE` -> `WINDUP (Telegraph)` -> `ATTACK` -> `COOLDOWN` -> `RETURN/LEASH`.
-  - **Telegraphing ala LDOE:** Musuh menampilkan indikator zona merah di tanah (`Ground Decal`) selama `0.5s – 1.0s` sebelum serangan berat, memberi waktu pemain menghindar.
-- **Perhitungan Damage:**
-  - `RawDamage = WeaponDamage * SkillMultiplier * (1 + CritBonus if Crit)`
-  - `Mitigation = TargetDefense / (TargetDefense + 100)` *(scaling halus tanpa nilai negatif)*
-  - `FinalDamage = max(1, round(RawDamage * (1 - Mitigation)))`
-
-### 5.11 Character Progression
-- **Character Level & XP:**
-  - Pemain memperoleh XP dari semua pilar aktivitas (Gathering, Mining/Logging, Crafting, Combat) agar setiap gaya bermain terasa menghargai waktu pemain.
-  - Setiap naik level memberikan:
-    1. Peningkatan kecil Base Max HP & Stamina.
-    2. **Attribute Points** yang dapat dialokasikan pemain ke 4 Core Stats:
-       - **Might:** +Melee Damage & +Carry/Mining Force
-       - **Agility:** +Move Speed, +Attack Speed, +Crit Chance
-       - **Vitality:** +Max HP, +Stamina Regen, +Natural Defense
-       - **Craftsmanship:** +Bonus % pada *Attribute Inheritance* saat crafting & peluang ekstra material yield
-    3. Membuka resep (*Blueprint Unlocks*) sesuai level karakter.
-- **Skill Mastery (Pasif):**
-  - *Logging Mastery*, *Mining Mastery*, *Smithing Mastery*, *Combat Mastery* — naik secara bertahap seiring pemakaian untuk memberi bonus efisiensi (misal -5% stamina cost atau +5% bonus durability hasil craft).
-- **Survival Vitals:**
-  - **HP (Health Points):** Jika 0, pemain pingsan/respawn di Home Base dengan penalti ringan (misal kehilangan sebagian durability gear atau item tertentu jatuh di death crate sesuai aturan survival standar — detail penalti kematian disederhanakan agar ramah mobile, menunggu persetujuan pengguna).
-  - **Stamina:** Dipakai untuk Dodge, Sprint, dan Mining/Logging beruntun; beregenerasi otomatis dengan cepat saat tidak dipakai.
-  - **Hunger/Thirst (Opsional / Ringan):** Direkomendasikan sebagai *Well-Fed Buff* (makan memberi bonus HP regen & stamina regen, daripada *instakill* karena lupa makan) agar tidak membuat pemain mobile frustrasi. *(Ditandai sebagai desain usulan untuk persetujuan pengguna).*
-
-### 5.12 Base Building
-- **Lokasi:** Terpusat pada **Homestead Chunk** (grid tile isometrik yang rata dan aman).
-- **Mode Bangun (*Build Mode*):**
-  - Toggle tombol Build membuka grid overlay isometrik tipis di sekitar pemain.
-  - Preview bangunan (*Ghost Sprite*) berwarna **Hijau** (valid: tile kosong, tidak bertumpuk, biaya cukup) atau **Merah** (terhalang entitas/air/di luar area base).
-- **Kategori Struktur:**
-  1. **Floors (Lantai):** Alas wajib sebelum mendirikan dinding/stasiun tertentu (Wood Floor -> Stone Floor).
-  2. **Walls & Doorways:** Pembatas ruangan & pintu otomatis/interaktif.
-  3. **Crafting Stations:** Campfire, Workbench, Furnace, Loom.
-  4. **Storage:** Wooden Chest (16 slot), Reinforced Chest (32 slot).
-  5. **Defense / Utility (Lanjutan):** Spikes/Barricade, Torch (sumber cahaya area).
-- **Upgrade & Demolish:** Bangunan yang sudah berdiri dapat di-upgrade ke tier lebih tinggi atau dibongkar (mengembalikan sebagian material). Seluruh data posisi, rotasi/orientasi, tipe, tier, dan isi chest tersimpan otomatis ke IndexedDB.
-
----
-
-## 6. Struktur Data Konseptual & Penyimpanan (IndexedDB)
-
-Agar siap untuk tahap Technical Architecture (Stage 2), berikut model konseptual data yang harus dipersiapkan:
-- **Static Game Data (Read-Only Configs):**
-  - `materials.json/js`: Definisi material, base attributes, trait pool, stack rules.
-  - `recipes.json/js`: Input slots, component weights untuk attribute inheritance, station requirement, craft time.
-  - `entities.json/js`: Musuh, resource nodes, loot tables.
-  - `buildings.json/js`: Ukuran grid, syarat lantai, biaya material, fungsi stasiun.
-- **Persistent Save Data (IndexedDB Object Stores):**
-  - `player_state`: Posisi, level, XP, allocated stats, vitals, equipment slots.
-  - `inventory_items`: Daftar item instance (menyimpan `templateId`, `quantity`, `durability`, `attributes`, `traits`, `hash`).
-  - `world_chunks`: Hanya menyimpan chunk yang berubah (*delta state*: resource node depleted + respawn timestamp, dropped loot).
-  - `base_structures`: Daftar bangunan di Homestead + state stasiun (isi chest, progres smelting/crafting).
-  - `meta_settings`: Pengaturan FPS cap (30/60), volume audio, kontrol layout.
-
----
-
-## 7. Desain UI/UX (HTML/CSS Overlay di Atas Canvas Phaser 3)
-
-Menggunakan pendekatan **Hybrid Rendering**: Canvas WebGL/Phaser 3 murni untuk dunia isometrik, sedangkan seluruh menu, teks tajam, dan tombol sentuh memakai **HTML/CSS Layer** (`pointer-events: none` pada wrapper, `pointer-events: auto` pada elemen interaktif) agar:
-1. Teks sangat tajam di layar Redmi 10 tanpa membebani texture memory Phaser.
-2. Scroll list inventory/crafting native browser terasa mulus di Android.
-3. Mudah diuji dan dimodifikasi terpisah dari loop game.
-
-**Layout HUD Utama (Landscape):**
-- **Kiri Atas:** Avatar/Level, Bar HP, Bar Stamina, Buff icons (Well-Fed, dll).
-- **Kanan Atas:** Minimap ringkas, Nama Zona & Tier, Tombol Inventory / Craft / Build / Settings.
-- **Kiri Bawah:** Virtual Joystick Area (transparan hingga disentuh atau fixed translucent).
-- **Kanan Bawah:** Primary Action Button (ikon dinamis: Sword / Axe / Pickaxe / Hand), Tombol Dodge, dan 2 Quick-Consumable Slots.
-- **Tengah Atas (Kontekstual):** Progress bar Gathering/Mining atau Target Enemy HP Bar saat bertarung.
-
----
-
-## 8. Risiko Teknis & Mitigasi Awal
-
-| Risiko | Dampak pada Redmi 10 | Rencana Mitigasi (Detail di Stage 2) |
+| Sistem Gameplay | Ruang Lingkup **MVP** (Prioritas Implementasi) | Roadmap **Pasca-MVP** (Visi Lanjutan) |
 |---|---|---|
-| Terlalu banyak sprite statis per chunk | Drop FPS di Mali-G52 & draw call tinggi | Texture Atlas + Chunk Tile Baking / RenderTexture atau Tilemap pooling + Frustum culling |
-| Alokasi objek berlebih di combat/gathering | Stutter akibat Garbage Collection (GC) | Object Pooling untuk proyektil, partikel, floating text, loot drops, dan vektor matematika reusable |
-| Data item dengan *material attributes* membengkak di storage | Save/load lambat di IndexedDB | Gunakan `templateId` + `instance delta` + debounced auto-save & batch transaction IndexedDB |
-| Kontrol sentuh kurang nyaman di layar kecil | Salah tekan saat combat | Hit-area tombol besar (>= 48–56px), deadzone joystick terkalibrasi, smart context button |
-| Fitur terlalu luas di awal (*scope creep*) | Proyek macet sebelum playable | Eksekusi bertahap per milestone kecil yang dapat diuji (Vertical Slice -> Sistem per sistem) |
+| **1. Pergerakan (3/4 Top-Down)** | Pergerakan analog 360° & 4–8 arah hadap, *foot collider*, *corner sliding*. | Mount/kendaraan, terrain speed modifier kompleks (lumpur/salju). |
+| **2. Eksplorasi & Dunia** | **1 Wilayah Hutan** (*Hutan Pinggiran*) + **1 Base** (*Kamp Awal*), chunk streaming `16×16` tiles (window 3×3 aktif), minimap sederhana. | 4 bioma bertingkat (*Hutan Dalam, Tambang Besi, Reruntuhan Abu*), cuaca dinamis, event dunia. |
+| **3. Gathering** | Pengumpulan permukaan: Serat Tumbuhan, Berry, Herbal, Ranting, Batu Kecil. | Perangkap hewan, memancing, node event langka. |
+| **4. Mining & Logging** | Pohon (Kayu Lunak/Keras) dengan Kapak & Batu Permukaan/Bijih Tembaga dasar dengan Beliung (cek tier alat). | Bijih Besi, Batu Bara, Kristal Konduktif, tambang bawah tanah. |
+| **5. Inventory** | Inventory berbasis slot (20 slot awal), *attribute-aware stacking*, filter & sort, UI Bahasa Indonesia. | Tas ekspansi Tier 2–3, tab khusus koleksi/blueprint. |
+| **6. Equipment** | Senjata Utama, Smart Tool Slot (Kapak/Beliung), Armor dasar (Kepala/Badan/Kaki), Tas. | Aksesori/Charm, Set Bonus Armor, skin visual gear dinamis. |
+| **7. Crafting** | Hand Craft (Kerajinan Tangan), Api Unggun/Tungku sederhana, Meja Kerja (*Workbench*) + **Live Preview**. | Meja Penyamakan (*Loom*), Meja Alkimia, antrean craft paralel otomatis. |
+| **8. Material Attributes** | 5 Atribut Inti (`Kekerasan`, `Ketangguhan`, `Ketajaman`, `Kelenturan`, `Kemurnian`) + Trait dasar pada material. | Atribut elemental lanjutan, sistem *enchanting/tempering*. |
+| **9. Attribute Inheritance** | Penuh & deterministik: multi-slot, jumlah unit, bobot kontribusi, peran komponen, pewarisan berantai (2–3 tahap), preview hasil. | Resep modular dengan slot opsional katalis langka & *masterwork bonus*. |
+| **10. Real-Time Combat** | **Combat Sederhana:** Serangan melee arc, *dodge roll* (i-frames), 1–2 jenis musuh hutan (misal Serigala/Babi Hutan & Perampok Lemah) dengan *telegraph attack*. | Ranged weapon (Busur/Crossbow), status efek kompleks, Boss Elite & AI kelompok. |
+| **11. Character Progression** | XP dasar, Level Up, alokasi poin stat dasar, HP, Stamina, **Well-Fed Buff**, respawn aman di base (**tanpa item hilang**). | Skill Mastery pasif bertingkat, pohon talenta, pencapaian (*achievements*). |
+| **12. Base Building** | **1 Area Base** di Homestead: Lantai Kayu, Dinding Kayu, Pintu, Peti Penyimpanan (*Storage Chest*), Stasiun Craft dasar. | Upgrade ke Batu/Besi, Jebakan/Menara Pertahanan, dekorasi & perluasan lahan. |
 
 ---
 
-## 9. Poin Keputusan untuk Persetujuan Pengguna Sebelum Stage 2
+## 2. Target Perangkat & Anggaran Performa (Redmi 10 — Target 30 FPS)
 
-Sebelum melanjutkan ke **Stage 2 (Technical Architecture)**, mohon konfirmasi atau koreksi atas beberapa keputusan desain berikut:
-1. **Judul Game:** Apakah judul kerja *"Outland Forge: Isometric Survival"* disetujui, atau Anda memiliki judul khusus?
-2. **Orientasi Layar Mobile:** Apakah setuju menggunakan **Landscape** sebagai orientasi utama (seperti *Last Day on Earth*)?
-3. **Model MMORPG pada Prototype:** Apakah setuju membangun **Single-Player Offline-First (IndexedDB)** dengan arsitektur *MMORPG-ready* (modular & state-separated) selama tahap prototype ini?
-4. **Mekanik Hunger/Thirst:** Apakah lebih suka model **Well-Fed Buff** (ramah kasual/mobile, makan memberi bonus) atau **Hard Survival Drain** (lapar/haus mengurangi HP jika habis)?
-5. **Penalti Kematian:** Apakah setuju dengan penalti ringan (kehilangan sebagian durability & item ransel jatuh di lokasi mati/bisa diambil lagi) atau tanpa drop item saat prototype?
-6. **Bahasa In-Game UI:** Apakah UI in-game menggunakan **Bahasa Inggris**, **Bahasa Indonesia**, atau **Opsi Keduanya**?
+### 2.1 Profil Target Hardware
+- **Perangkat Acuan:** Xiaomi Redmi 10 (MediaTek Helio G88, GPU Mali-G52 MC2, RAM 4GB/6GB, Layar 1080×2400 IPS, Android 13).
+- **Target Performa Utama:** **30 FPS stabil** (*fixed/capped target* `33.3 ms` per frame) sebagai prioritas mutlak demi konsistensi *frame pacing*, suhu perangkat rendah, dan penghematan baterai.
+- *(Catatan: Mode 60 FPS dapat disediakan sebagai opsi eksperimental di pengaturan, tetapi seluruh desain visual dan beban kalkulasi diukur agar **lancar tanpa drop di 30 FPS** pada Redmi 10).*
+
+### 2.2 Strategi Optimasi Mobile
+1. **Resolusi & DPR Capping:** Membatasi `devicePixelRatio` maksimal `1.0 – 1.25` di perangkat mobile agar GPU Mali-G52 tidak memproses pixel berlebih pada layar FHD+.
+2. **Texture Atlas:** Menggabungkan sprite tanah, vegetasi, karakter, musuh, bangunan, dan item ikon ke dalam atlas berukuran maksimal **2048×2048 px** untuk mencegah *WebGL texture swap* dan menjaga kompatibilitas VRAM.
+3. **Object Pooling:** Wajib untuk entitas berumur pendek maupun berulang: *floating damage numbers*, partikel serpihan kayu/batu, indikator telegraph serangan, *ground drops*, dan *tile/chunk containers*.
+4. **Chunk-Based Streaming & Culling:** Hanya memuat **3×3 chunk aktif** (`16×16` tile per chunk) di sekitar pemain. Entitas dan sprite di luar *camera viewport* dinonaktifkan rendering-nya (`visible = false` / culled).
+5. **Hybrid UI (HTML/CSS di atas Canvas):** Seluruh menu Bahasa Indonesia (Tas, Kerajinan, Peralatan, Bangun Base, Dialog) dibangun dengan HTML/CSS Overlay, bukan dirender sebagai objek teks Phaser yang berat.
+6. **Penghematan Memori & GC:** Menghindari pembuatan objek/array baru di dalam `update()` loop per frame; menggunakan *pre-allocated math vectors* dan *event-driven UI updates* (UI hanya di-render ulang saat data berubah).
 
 ---
 
-*Dokumen ini disiapkan sebagai hasil Stage 1. Tidak ada kode aplikasi yang ditulis pada tahap ini sesuai aturan kerja.*
+## 3. Perspektif Visual, Kamera & Kontrol
+
+### 3.1 Perspektif Visual 2D Sprite 3/4 Top-Down (*Last Day on Earth* Style)
+Berbeda dari versi 1.0, sistem visual **tidak menggunakan proyeksi isometric diamond grid 2:1**. Sebagai gantinya, game menggunakan **perspektif 2D 3/4 Top-Down (Oblique Angled Top-Down)** seperti *Last Day on Earth*:
+- **Ruang Koordinat Cartesian 2D Alami:**
+  - Sumbu `X` merepresentasikan kiri–kanan layar; sumbu `Y` merepresentasikan atas–bawah (kedalaman) layar.
+  - Tidak ada transformasi sudut miring 45° pada grid peta; tata letak tanah, dinding base, dan jangkauan serangan tampil alami dengan bentuk **kotak/persegi panjang yang miring secara perspektif kamera 3/4** (sisi atas & sisi depan dinding terlihat dalam satu sprite 2D).
+- **Keuntungan Teknis & Visual:**
+  - Pergerakan joystick 360° dan serangan area lingkaran terasa langsung sinkron 1:1 dengan tampilan layar.
+  - Penempatan struktur base (*wall, floor, chest*) lebih intuitif dan rapi tanpa distorsi sudut isometrik.
+  - Lebih hemat komputasi proyeksi koordinat di tiap frame.
+- **Depth Sorting & Occlusion Fade:**
+  - Seluruh objek dunia (pemain, musuh, pohon, batu, dinding base) diurutkan berdasarkan koordinat dasar kaki (`depth = entity.footY`).
+  - Jika pemain berjalan di belakang kanopi pohon atau dinding depan base (berdasarkan *bounding box* visual sprite terhadap posisi pemain), sprite penghalang menjadi semi-transparan (`alpha = 0.45`) agar karakter tetap terlihat jelas.
+
+### 3.2 Susunan Layer Rendering
+1. `Layer Tanah (Ground)`: Tekstur rumput, tanah jalan setapak, lantai kayu base.
+2. `Layer Dekal Tanah (Ground Decals)`: Bayangan lembut entitas, lingkaran target interaksi, zona merah *telegraph* serangan musuh.
+3. `Layer Dunia & Entitas (Y-Sorted)`: Pohon, batu, semak, dinding, peti, meja craft, musuh, dan pemain (di-sort per perubahan posisi `footY`).
+4. `Layer Efek & Udara (FX)`: Partikel pukul/tebang, garis ayunan senjata, *floating damage text* (pooled).
+5. `Layer UI (HTML/CSS Overlay)`: HUD, virtual joystick, panel Tas, Kerajinan, dan Bangun Base.
+
+### 3.3 Skema Kontrol (Landscape Mobile-First)
+- **Layar Sentuh (Utama — Redmi 10):**
+  - **Kiri Bawah:** Virtual Joystick analog 360° (area sentuh luas, mendukung *walk* pada tarikan ringan dan *run* pada tarikan penuh).
+  - **Kanan Bawah:**
+    - **Tombol Aksi Utama (Besar, Kontekstual):** Label/ikon otomatis berubah sesuai konteks terdekat (*Serang*, *Tebang*, *Tambang*, *Ambil*, atau *Buka/Gunakan*).
+    - **Tombol Hindar (*Dodge Roll*):** Menghindar cepat ke arah gerakan dengan *invulnerability frames* singkat dan konsumsi Stamina.
+    - **Slot Cepat (2 Slot):** Konsumsi cepat makanan (*Well-Fed Buff*) atau perban/ramuan penyembuh.
+- **Keyboard & Mouse Fallback (Untuk Pengujian Browser Desktop):**
+  - `W A S D` / Panah untuk bergerak, `Spasi` / Klik Kiri untuk Aksi Utama, `Shift` untuk Dodge, `E` untuk Interaksi, `I` untuk Tas, `C` untuk Kerajinan, `B` untuk Mode Bangun.
+
+---
+
+## 4. Pemisahan Arsitektur: Prototype Offline MVP vs Rencana Multiplayer (MMORPG)
+
+Untuk menjaga integritas kode dan mencegah kompleksitas prematur, arsitektur proyek memisahkan secara tegas antara **Prototype Offline-First (MVP)** dengan **Arsitektur Multiplayer Masa Depan**:
+
+| Aspek | **Prototype Offline-First (MVP Saat Ini)** | **Rencana Arsitektur Multiplayer (Pasca-MVP / MMORPG)** |
+|---|---|---|
+| **Sumber Kebenaran (*Authority*)** | **Client-Authoritative Local Simulation:** Seluruh validasi posisi, combat, gathering, crafting, dan inventory berjalan di engine JavaScript lokal. | **Server-Authoritative:** Server Node.js/Game Server memvalidasi pergerakan, *hit detection*, RNG/loot, crafting, dan transaksi inventory; client hanya mengirim *input intent* dan melakukan *prediction/interpolation*. |
+| **Penyimpanan Data** | **IndexedDB (Browser/WebView Lokal):** Menyimpan `player_state`, `inventory`, `chunk_deltas`, dan `base_structures` secara lokal di perangkat pemain. | **Database Terpusat Server (PostgreSQL/Redis):** Menyimpan akun, karakter, world shard, guild/base bersama; IndexedDB hanya berfungsi sebagai *cache aset/offline settings*. |
+| **Komunikasi & Sinkronisasi** | **In-Memory Event Bus:** Komunikasi sinkron/asinkron antar modul via *Command & Event Dispatcher* internal. | **Network Transport Layer (WebSocket / Binary Delta):** Mengganti/membungkus *Command Dispatcher* agar mengirim aksi pemain ke jaringan dan menerima *state snapshot* pemain lain. |
+| **Manajemen Dunia** | 1 Wilayah Hutan + 1 Base lokal; respawn node dikelola oleh timer lokal (`timestamp` di IndexedDB). | Multi-zone instancing / sharding (Shared Open Zone + Private/Instance Homestead Base). |
+| **Batasan Implementasi MVP** | **Dilarang** memasukkan library networking, login server, atau kode sinkronisasi multiplayer ke dalam MVP agar pengembangan fokus, stabil 30 FPS, dan bebas bug jaringan. | Integrasi dilakukan pada fase terpisah dengan menyambungkan `NetworkAdapter` ke antarmuka `GameCommandBus` yang sudah terpisah dari renderer Phaser 3. |
+
+---
+
+## 5. Rincian 12 Sistem Gameplay (Menyoroti Batas MVP & Mekanik Inti)
+
+### 5.1 Pergerakan 3/4 Top-Down (*Movement*) [MVP]
+- Gerakan 360° mulus di ruang Cartesian 2D (`vx, vy` dinormalisasi agar diagonal tidak lebih cepat).
+- Menggunakan **Circular Foot Collider** pada bagian kaki karakter agar karakter meluncur mulus saat menyentuh pinggiran pohon, batu, atau sudut dinding base.
+- Status entitas: `DIAM (Idle)`, `BERJALAN/BERLARI`, `MENGHINDAR (Dodge)`, `MENGUMPULKAN (Gathering)`, `MENYERANG`.
+
+### 5.2 Eksplorasi & Dunia Berbasis Chunk [MVP: 1 Hutan + 1 Base]
+- **Struktur Dunia:** Grid dunia dibagi menjadi **Chunk `16 × 16` tiles** (ukuran logis tile misal `64 × 64 px` top-down 3/4).
+- **Area MVP:**
+  1. **Kamp Awal (*Homestead Base*):** Area aman terbuka di tengah/tepi peta yang dikhususkan untuk membangun base dan menyimpan barang.
+  2. **Hutan Pinggiran (*Outland Woods*):** Wilayah hutan bersebelahan dengan tingkat bahaya ringan–sedang, berisi pohon, semak berry/serat, bongkahan batu/bijih tembaga permukaan, serta 1–2 jenis musuh berkeliaran.
+- **Chunk Delta Persistence:** Hanya perubahan dari kondisi awal chunk (pohon yang sudah ditebang + waktu tumbuh kembali, batu ditambang, bangunan berdiri) yang disimpan di IndexedDB.
+- **Pasca-MVP:** Penambahan zona *Hutan Dalam*, *Tambang Ironcrag*, dan *Reruntuhan Abu*.
+
+### 5.3 Gathering (Pengumpulan Permukaan) [MVP]
+- Sumber daya tanpa alat berat: *Serat Tumbuhan (Plant Fiber)*, *Buah Berry Liar*, *Herbal*, *Ranting Jatuh*, *Batu Kerikil*.
+- Mendekati node memunculkan indikator sorot; menekan tombol Aksi Utama memicu bar progres singkat (`0.6 – 1.0 detik`) dan memasukkan item (lengkap dengan atribut materialnya) ke dalam Tas.
+
+### 5.4 Mining & Logging [MVP Dasar]
+- **Logging (Menebang):** Pohon Muda & Pohon Hutan (membutuhkan **Kapak**).
+- **Mining (Menambang):** Bongkahan Batu Permukaan & Urat Tembaga Dasar (membutuhkan **Beliung**).
+- **Mekanik:**
+  - Node memiliki *HP Ketahanan* dan *Tingkat Kekerasan (Hardness Tier)*.
+  - Alat memiliki *Tool Tier* dan *Tool Power* (yang dipengaruhi *Attribute Inheritance*). Jika Tier alat < Tier node, tampil pesan UI Bahasa Indonesia: *"Tingkat alat terlalu rendah"*.
+  - Setiap ayunan alat memunculkan animasi guncangan sprite, partikel pooled, mengurangi sedikit durabilitas alat, dan menghasilkan material saat node hancur.
+
+### 5.5 Inventory (Tas) [MVP]
+- Kapasitas awal **20 slot** (dapat ditambah oleh Tas/Backpack).
+- **Aturan Stacking (*Attribute-Aware Stacking*):**
+  - Item konsumsi/material identik dengan **Attribute Signature Hash** yang sama dapat ditumpuk hingga batas stack (misal `20` untuk makanan/herbal, `30` untuk kayu/batu/bijih).
+  - Material dengan atribut berbeda (misal *Kayu Keras [Kualitas Tinggi]* vs *Kayu Keras [Standar]*) atau trait berbeda menempati slot terpisah agar atributnya tidak hilang/tercampur secara tidak adil.
+  - Peralatan (*Weapon, Tool, Armor*) memiliki `stackSize = 1` karena menyimpan durabilitas dan atribut warisan unik per instance.
+- **UI Bahasa Indonesia:** Tab *Semua*, *Bahan*, *Peralatan*, *Konsumsi*; tombol *Gunakan / Pakai*, *Urutkan*, *Buang*, serta panel detail yang menampilkan daftar atribut material & trait.
+
+### 5.6 Equipment (Peralatan) [MVP]
+- **Slot Peralatan MVP:**
+  - `Senjata Utama` (Gada Kayu, Tombak, Pedang Batu/Tembaga)
+  - `Alat Cerdas (Smart Tool Slots)`: `Slot Kapak` & `Slot Beliung` terpisah agar pemain di mobile tidak perlu repot gonta-ganti senjata saat menebang/menambang.
+  - `Kepala` (Topi/Helm Kulit/Serat), `Badan` (Rompi/Armor), `Kaki` (Sepatu), `Tas` (menambah kapasitas slot).
+- Memasang/melepas peralatan langsung menghitung ulang statistik akhir karakter (*Derived Stats*).
+
+### 5.7 Crafting (Kerajinan) [MVP]
+- **Stasiun Crafting MVP:**
+  1. **Kerajinan Tangan (Selalu tersedia):** Kapak Batu, Beliung Batu, Gada Kayu, Perban Serat, Api Unggun, Fondasi/Dinding Kayu.
+  2. **Api Unggun / Tungku Sederhana (Di Base):** Mengolah makanan (*Daging Panggang / Sup Berry* untuk *Well-Fed Buff*) serta peleburan awal (*Bijih Tembaga -> Batangan Tembaga*, *Kayu -> Arang*) sebagai demonstrasi **pewarisan berantai**.
+  3. **Meja Kerja / Workbench (Di Base):** Membuat peralatan dan senjata Tier 2 (*Kapak Tembaga, Tombak Tembaga, Armor Kulit Diperkuat*).
+- Setiap resep di UI menampilkan **Preview Hasil Crafting** secara real-time begitu pemain memilih bahan di setiap slot.
+
+---
+
+## 6. Pendalaman Sistem Inti: Material Attributes & Attribute Inheritance
+
+Sistem ini merupakan pembeda utama game yang diadaptasi secara sistematis dari konsep *XD Lands* dan dirancang agar **100% deterministik, transparan bagi pemain, dan mudah diuji dengan unit test**.
+
+### 6.1 Material Attributes (Atribut Material)
+Setiap unit material (mentah maupun olahan) memiliki:
+1. **5 Atribut Inti Numerik** (skala standar `0.00 – 100.00`, dibulatkan 2 desimal):
+   - **`kekerasan` (*Hardness*):** Mempengaruhi *Attack Damage* fisik, *Tool Power* (menebang/menambang), dan *Defense* armor.
+   - **`ketangguhan` (*Toughness*):** Mempengaruhi *Max Durability* peralatan dan bonus *Max HP* pada armor.
+   - **`ketajaman` (*Sharpness*):** Mempengaruhi *Critical Chance*, *Critical Damage*, dan efisiensi penetrasi pada senjata/alat.
+   - **`kelenturan` (*Flexibility*):** Mempengaruhi *Attack Speed*, kecepatan ayunan alat, serta bonus *Movement Speed / Stamina Cost* pada armor ringan.
+   - **`kemurnian` (*Purity*):** Mempengaruhi efektivitas bahan olahan/makanan (*Heal & durasi Well-Fed Buff*) serta memperkuat efisiensi pewarisan pada proses peleburan/peracikan.
+2. **Tingkat Kualitas (*Quality Tier*):** `Biasa (Common)`, `Bagus (Uncommon)`, `Langka (Rare)`. Node yang lebih jarang atau berada di area hutan lebih dalam menghasilkan material dengan nilai atribut dasar lebih tinggi.
+3. **Material Traits (Sifat Khusus, opsional 0–2 trait per material):**
+   - Contoh: `Bergerigi` (*+peluang pendarahan/bleed*), `Ringan` (*+attack speed*), `Padat` (*+durability*), `Murni` (*+efek penyembuhan*).
+
+### 6.2 Mekanisme Slot, Peran Komponen & Bobot Kontribusi
+Setiap resep crafting $R$ tidak sekadar meminta daftar item, melainkan mendefinisikan **Slot Komponen ($S_1 \dots S_M$)** dengan **Peran Komponen** yang jelas:
+- **`KOMPONEN_UTAMA` (Misal: Mata Kapak / Bilah Senjata / Pelat Armor):** Membawa bobot dominan untuk atribut ofensif atau defensif (`kekerasan`, `ketajaman`).
+- **`KOMPONEN_SEKUNDER` (Misal: Gagang Kayu / Lapisan Dalam Armor):** Membawa bobot dominan untuk ergonomi dan ketahanan (`kelenturan`, `ketangguhan`).
+- **`KOMPONEN_PENGIKAT` (Misal: Tali Serat / Resin / Paku):** Membawa bobot untuk `ketangguhan` dan kestabilan sambungan.
+- **`BAHAN_OLAHAN_DASAR` & `KATALIS_PEMBAKAR` (Misal pada Tungku: Bijih + Kayu/Arang):** Bahan olahan dasar menyumbang bobot utama (85–100%), sementara katalis/bahan bakar dapat menyumbang sedikit bonus `kemurnian` (0–15%) atau sekadar syarat proses (`bobot = 0`).
+
+**Dukungan Jumlah Slot & Jumlah Unit dalam Slot:**
+- Sebuah resep dapat memiliki **1 hingga 4 slot** (atau lebih di pasca-MVP).
+- Setiap slot $S_i$ mensyaratkan jumlah unit tertentu $q_i \ge 1$ (misal: Slot Gagang meminta `2 unit Kayu`).
+- Pemain boleh mengisi slot dengan stack material yang memiliki profil atribut sejenis atau berbeda (selama memenuhi kategori bahan yang diminta slot, misal *kategori: Kayu*).
+- Nilai efektif atribut pada slot $S_i$ adalah **rata-rata tertimbang per unit** di slot tersebut, sehingga kualitas **semua** unit yang dimasukkan ikut berpengaruh secara adil dan terukur.
+
+### 6.3 Formula Matematis Deterministik Attribute Inheritance
+Seluruh perhitungan berikut dijalankan oleh fungsi murni (*pure function*) yang sama untuk **Preview UI** maupun **Eksekusi Craft** (tanpa angka acak/RNG):
+
+#### Langkah 1 — Atribut Efektif per Slot ($S_i$)
+Untuk setiap slot $i \in \{1 \dots M\}$ yang diisi $q_i$ unit material $u \in \{1 \dots q_i\}$, dan untuk setiap atribut $k \in \{\text{kekerasan}, \text{ketangguhan}, \text{ketajaman}, \text{kelenturan}, \text{kemurnian}\}$:
+
+$$\bar{A}_{i,k} = \frac{1}{q_i} \sum_{u=1}^{q_i} A_{i,u,k}$$
+
+*(Catatan: Jika slot $S_i$ diisi $q_i$ unit dari stack yang sama, maka $\bar{A}_{i,k}$ langsung sama dengan atribut stack tersebut).*
+
+#### Langkah 2 — Kontribusi Tertimbang Antar-Slot ($I_k$)
+Setiap resep $R$ mendefinisikan matriks bobot $w_{i,k} \ge 0$ untuk slot $i$ pada atribut $k$. Agar kontribusi slot selalu terstandar, sistem memastikan normalisasi bobot jika $\sum_{i=1}^{M} w_{i,k} > 0$:
+
+$$\hat{w}_{i,k} = \frac{w_{i,k}}{\sum_{j=1}^{M} w_{j,k}}$$
+
+$$I_k = \sum_{i=1}^{M} \left( \bar{A}_{i,k} \times \hat{w}_{i,k} \right)$$
+
+*(Jika sebuah resep menetapkan $\sum w_{j,k} = 0$, maka atribut $k$ tidak diwariskan dan $I_k = 0$).*
+
+#### Langkah 3 — Nilai Atribut Akhir Item ($O_k$)
+Dengan mempertimbangkan nilai dasar resep $B_{R,k}$, faktor retensi/penguatan resep $\alpha_{R,k}$ (default `1.0`, misalnya `1.05` saat peleburan bijih menjadi ingot murni), dan faktor bonus *Craftsmanship* pemain $F_{\text{craft}} = 1.0 + (0.01 \times \text{LevelCraft})$ *(pada MVP default `1.0`)*:
+
+$$O_k = \text{clamp}\Big(\text{round2}\big(B_{R,k} + I_k \times \alpha_{R,k} \times F_{\text{craft}}\big),\; 0,\; 100\Big)$$
+
+di mana $\text{round2}(x) = \frac{\text{Math.round}(x \times 100)}{100}$.
+
+#### Langkah 4 — Pewarisan Trait Deterministik
+1. Kumpulkan seluruh *trait* dari semua material di slot input yang kategori kompatibelnya cocok dengan kategori item output.
+2. Hitung skor prioritas tiap trait:
+   $$\text{SkorTrait}(t) = \max_{i \text{ mengandung } t}\left( W_{\text{peran}, i} \times \text{TierMaterial}_i \right)$$
+   *(di mana $W_{\text{peran}, i}$ adalah bobot peran slot, misal `KOMPONEN_UTAMA = 1.0`, `KOMPONEN_SEKUNDER = 0.6`, `PENGIKAT = 0.4`; `TierMaterial`: Biasa=1, Bagus=2, Langka=3).*
+3. Urutkan trait secara menurun berdasarkan $\text{SkorTrait}(t)$, lalu urutkan alfabetis berdasarkan `traitId` jika skor sama (*tie-breaker* deterministik).
+4. Ambil maksimal $N_{\text{maks}}$ trait sesuai aturan resep (misal `1` untuk item dasar, `2` untuk item olahan/Tier 2).
+
+#### Langkah 5 — Mapping Atribut Warisan ke Statistik Gameplay Item
+- **Senjata & Alat (*Weapon / Tool*):**
+  - `Damage = Math.round(BaseDamage + (O.kekerasan * 0.40) + (O.ketajaman * 0.60))`
+  - `ToolPower = Math.round(BaseToolPower + (O.kekerasan * 0.70) + (O.ketajaman * 0.30))`
+  - `MaxDurability = Math.round(BaseDurability * (1 + O.ketangguhan * 0.015))`
+  - `AttackSpeed = round2(BaseSpeed * (1 + O.kelenturan * 0.004))`
+  - `CritChancePct = clamp(round2(BaseCrit + O.ketajaman * 0.15), 0, 60)`
+- **Armor:**
+  - `Defense = Math.round(BaseDefense + (O.kekerasan * 0.50) + (O.ketangguhan * 0.30))`
+  - `BonusMaxHP = Math.round((O.ketangguhan * 0.50) + (O.kemurnian * 0.25))`
+  - `MoveSpeedBonusPct = round2(O.kelenturan * 0.15)`
+  - `MaxDurability = Math.round(BaseDurability * (1 + O.ketangguhan * 0.015))`
+- **Makanan / Obat (*Consumable*):**
+  - `HealHP = Math.round(BaseHeal * (1 + O.kemurnian * 0.01))`
+  - `WellFedDurationSec = Math.round(BaseDuration * (1 + O.kemurnian * 0.008))`
+
+### 6.4 Contoh Numerik Pewarisan Berantai (*Worked Example*)
+Berikut ilustrasi 2 tahap pewarisan berantai yang dapat langsung dijadikan kasus uji (*test case*):
+
+- **Tahap 1 (Peleburan di Tungku): `Bijih Tembaga` -> `Batangan Tembaga`**
+  - Resep `smelt_copper_ingot`:
+    - Slot 1 (`BAHAN_OLAHAN_DASAR`, 2x Bijih Tembaga): `kekerasan=30, ketangguhan=20, ketajaman=15, kelenturan=5, kemurnian=25`
+    - Slot 2 (`KATALIS_PEMBAKAR`, 1x Kayu Bakar): `kekerasan=10, ketangguhan=10, ketajaman=0, kelenturan=15, kemurnian=20`
+    - Bobot resep: `w_1 = {kekerasan: 1.0, ketangguhan: 1.0, ketajaman: 1.0, kelenturan: 1.0, kemurnian: 0.8}`, `w_2 = {..., kemurnian: 0.2}` (bobot lain 0). Retensi peleburan: $\alpha_{\text{kekerasan}} = 1.05$, lainnya `1.0`, $B_R = 0$, $F_{\text{craft}} = 1.0$.
+  - Hasil `Batangan Tembaga` (Material Olahan):
+    - `kekerasan = round2(30 * 1.0 * 1.05) = 31.50`
+    - `ketangguhan = 20.00`, `ketajaman = 15.00`, `kelenturan = 5.00`
+    - `kemurnian = round2((25 * 0.8) + (20 * 0.2)) = 24.00`
+
+- **Tahap 2 (Penempaan di Workbench): `Batangan Tembaga` + `Kayu Keras` -> `Kapak Tembaga`**
+  - Resep `craft_copper_axe` (`BaseDamage=10, BaseToolPower=15, BaseDurability=80, BaseSpeed=1.0`):
+    - Slot 1 (`KOMPONEN_UTAMA`, 1x `Batangan Tembaga` dari Tahap 1): membawa `kekerasan=31.50, ketangguhan=20.00, ketajaman=15.00, kelenturan=5.00`
+    - Slot 2 (`KOMPONEN_SEKUNDER`, 2x `Kayu Keras`): membawa `kekerasan=18.00, ketangguhan=25.00, ketajaman=5.00, kelenturan=30.00`
+    - Bobot kontribusi resep:
+      - `kekerasan`: Slot 1 = `0.75`, Slot 2 = `0.25`
+      - `ketajaman`: Slot 1 = `0.85`, Slot 2 = `0.15`
+      - `ketangguhan`: Slot 1 = `0.40`, Slot 2 = `0.60`
+      - `kelenturan`: Slot 1 = `0.20`, Slot 2 = `0.80`
+  - Atribut Akhir `Kapak Tembaga`:
+    - `O.kekerasan = (31.50 * 0.75) + (18.00 * 0.25) = 23.625 + 4.50 = 28.13`
+    - `O.ketajaman = (15.00 * 0.85) + (5.00 * 0.15) = 12.75 + 0.75 = 13.50`
+    - `O.ketangguhan = (20.00 * 0.40) + (25.00 * 0.60) = 8.00 + 15.00 = 23.00`
+    - `O.kelenturan = (5.00 * 0.20) + (30.00 * 0.80) = 1.00 + 24.00 = 25.00`
+  - **Statistik Final (Langsung terlihat di Preview Crafting):**
+    - `Damage = round(10 + 28.13*0.40 + 13.50*0.60) = round(10 + 11.252 + 8.10) = 29`
+    - `ToolPower = round(15 + 28.13*0.70 + 13.50*0.30) = round(15 + 19.691 + 4.05) = 39`
+    - `MaxDurability = round(80 * (1 + 23.00 * 0.015)) = round(80 * 1.345) = 108`
+    - `AttackSpeed = round2(1.0 * (1 + 25.00 * 0.004)) = 1.10`
+
+### 6.5 Preview Hasil Crafting & Attribute Signature Hash
+- **Preview Hasil Crafting:** Panel kerajinan memanggil fungsi kalkulasi deterministik setiap kali pengguna mengganti/memilih bahan di slot komponen, menampilkan perbandingan stat final (`Damage`, `ToolPower`, `Durability`, `AttackSpeed`, serta daftar `Trait` yang akan diwariskan) sebelum tombol **Buat** ditekan.
+- **Attribute Signature Hash:** Setiap material yang dibuat atau dikumpulkan memiliki hash deterministik dari `(templateId, O_rounded, sortedTraits)` sehingga dua `Batangan Tembaga` hasil peleburan yang identik otomatis dapat ditumpuk dalam satu slot Tas.
+
+---
+
+## 7. Sistem Combat, Progression & Base Building (Detail MVP & Pasca-MVP)
+
+### 7.1 Real-Time Combat Sederhana [MVP]
+- **Pertarungan Pemain:**
+  - Serangan melee berbentuk sektor/arc di arah hadap karakter (`wind-up -> active hit -> recovery`).
+  - **Dodge Roll:** Gerakan menghindar cepat dengan *i-frames* (~0.25s) dan biaya Stamina.
+- **Musuh & Telegraphing ala LDOE:**
+  - MVP menyertakan 1–2 jenis musuh hutan (misal: **Serigala Hutan** cepat namun rapuh, **Babi Hutan / Pengembara Liar** dengan serangan berat).
+  - State AI: `PATROLI/DIAM -> KEJAR -> TELEGRAPH (Indikator Merah di Tanah 0.6s) -> SERANG -> JEDA -> KEMBALI`.
+- **Formula Damage Combat:**
+  - `Mitigasi = Defense / (Defense + 100)`
+  - `DamageAkhir = Math.max(1, Math.round(RawDamage * (1 - Mitigasi)))`
+  - Angka damage ditampilkan dengan *floating text* dari Object Pool.
+
+### 7.2 Character Progression, Well-Fed Buff & Aturan Kematian [MVP]
+- **XP & Level:** Pemain mendapat XP dari mengumpulkan bahan, menebang/menambang, crafting, dan mengalahkan musuh. Naik level meningkatkan Base Max HP & Stamina serta membuka resep baru (dan poin atribut di tahap lanjutan).
+- **Makanan (*Well-Fed Buff* — Keputusan Terkunci):**
+  - Tidak ada penalti mati kelaparan. Memakan Berry atau Makanan Matang memulihkan HP serta mengaktifkan status **Kenyang (*Well-Fed*)** selama durasi tertentu (misal +20% regenerasi Stamina & +HP regen pasif berkala), yang durasinya diperkuat atribut `kemurnian` bahan makanan.
+- **Aturan Kematian pada MVP (Keputusan Terkunci):**
+  - Jika HP mencapai `0`, pemain pingsan dan langsung bangkit kembali (*respawn*) di **Kamp Awal (Base)** dengan HP pulih.
+  - **Tidak ada item Tas maupun Peralatan yang hilang atau terjatuh saat mati di MVP**, menjaga sesi pengujian dan pengalaman mobile tetap bebas frustrasi.
+
+### 7.3 Base Building [MVP: 1 Base]
+- Berlokasi di area **Kamp Awal (*Homestead Base*)** dengan grid 2D 3/4 top-down yang rapi.
+- **Mode Bangun:** Mengaktifkan tampilan grid lantai transparan + pratinjau bangunan berwarna **Hijau** (valid) atau **Merah** (terhalang).
+- **Struktur MVP:**
+  - `Lantai Kayu` (alas bangunan), `Dinding Kayu`, `Pintu Kayu` (interaktif buka/tutup otomatis atau tombol aksi), `Peti Penyimpanan` (16 slot tambahan, persisten), `Api Unggun/Tungku`, `Meja Kerja (Workbench)`.
+- Seluruh struktur dan isi peti tersimpan otomatis di IndexedDB.
+
+---
+
+## 8. Penyimpanan Data Lokal (IndexedDB) & Desain UI Bahasa Indonesia
+
+### 8.1 IndexedDB Object Stores (MVP Offline-First)
+1. `player_state`: Posisi, level, XP, HP, Stamina, status *Well-Fed*, peralatan terpasang (*equipment slots*).
+2. `inventory_items`: Daftar item instance (`instanceId`, `templateId`, `quantity`, `durability`, `attributes`, `traits`, `signatureHash`).
+3. `world_chunks`: Hanya menyimpan *delta* chunk yang berubah (node yang ditebang/ditambang + waktu respawn).
+4. `base_structures`: Daftar bangunan yang ditempatkan di Kamp Awal serta isi `Peti Penyimpanan` dan status stasiun craft.
+5. `game_settings`: Preferensi pemain (audio, tombol kontrol, opsi FPS).
+
+### 8.2 UI/UX Bahasa Indonesia (HTML/CSS Overlay — Landscape)
+- **Kiri Atas:** Info Level, Bar HP (Merah), Bar Stamina (Kuning/Biru), Ikon Status **Kenyang (*Well-Fed*)**.
+- **Kanan Atas:** Minimap ringkas (Hutan & posisi Base), Tombol **Tas**, **Kerajinan**, **Bangun**, **Pengaturan**.
+- **Kiri Bawah:** Virtual Joystick responsif.
+- **Kanan Bawah:** Tombol Aksi Kontekstual (*Serang / Tebang / Tambang / Ambil / Buka*), Tombol **Hindar**, dan 2 Slot Cepat Konsumsi.
+- **Layar Kerajinan (Khusus Attribute Inheritance):** Menampilkan daftar resep di kiri, slot input bahan di tengah (dengan tombol pilih variasi material dari Tas), serta panel **Pratinjau Hasil** di kanan yang langsung memperbarui angka atribut dan trait warisan secara real-time.
+
+---
+
+## 9. Poin Persetujuan Stage 1 v1.1
+
+Dengan masuknya seluruh keputusan dan revisi wajib ke dalam **GDD v1.1**, mohon konfirmasi Anda apakah dokumen **Stage 1 v1.1** ini sudah disetujui sebagai acuan resmi untuk melangkah ke **Stage 2: Technical Architecture & Data Schemas**.
